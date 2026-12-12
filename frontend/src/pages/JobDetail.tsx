@@ -53,7 +53,9 @@ export default function JobDetail() {
       <Card className="mb-4 overflow-hidden">
         <CardContent className="pt-5">
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <StatusBadge status={shownStatus} />
+            {shownStatus === "COMPLETED" && !job.events.some((e) => e.status === "VERIFIED")
+              ? <Badge tone="success">{tx(job.job_type === "security_patch" ? "Check complete · no upgrades needed" : "Completed · no code changes")}</Badge>
+              : <StatusBadge status={shownStatus} />}
             {job.job_type === "security_patch" && <Badge tone="violet">{tx("Deterministic upgrade engine")}</Badge>}
             {job.runner && <Badge tone="info">{tx("Twin runner: ")}{job.runner}</Badge>}
             <span className="ml-auto text-xs text-muted-foreground">{job.duration_seconds ? `Total ${formatDuration(job.duration_seconds)}` : isActive(job.status) ? "Running…" : ""}</span>

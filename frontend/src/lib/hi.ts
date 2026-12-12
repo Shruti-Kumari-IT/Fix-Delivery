@@ -277,4 +277,11 @@ export const HI: Record<string, string> = {
   "Kept for accounting (no code):": "हिसाब के लिए रखा गया (कोई कोड नहीं):", "Download deletion certificate (PDF)": "डिलीशन प्रमाणपत्र डाउनलोड करें (PDF)",
   "Its source code, issues, repair jobs and reports will be permanently removed, and you will receive a signed deletion certificate by email.":
     "इसका सोर्स कोड, समस्याएँ, रिपेयर जॉब और रिपोर्ट स्थायी रूप से हटा दी जाएँगी, और आपको ईमेल से हस्ताक्षरित डिलीशन प्रमाणपत्र मिलेगा।",
+  // no-change jobs
+  "not needed": "ज़रूरी नहीं", "Check complete · no upgrades needed": "जाँच पूरी · कोई अपग्रेड ज़रूरी नहीं",
+  "Completed · no code changes": "पूरा · कोड में कोई बदलाव नहीं", "Check complete: nothing to upgrade": "जाँच पूरी: अपग्रेड करने को कुछ नहीं",
+  "Finished without code changes": "कोड बदले बिना पूरा हुआ", "No code was changed and no fix was delivered. Nothing was charged.": "कोई कोड नहीं बदला गया और कोई फ़िक्स डिलीवर नहीं हुआ। कोई शुल्क नहीं लिया गया।",
+  "Checking dependencies for known vulnerabilities": "ज्ञात कमज़ोरियों के लिए डिपेंडेंसी की जाँच",
+  "Reading requirements files and matching versions against security advisories": "requirements फ़ाइलें पढ़कर वर्ज़न को सुरक्षा सलाहों से मिलाया जा रहा है",
+  "Reading the bug report and the project files…": "बग रिपोर्ट और प्रोजेक्ट फ़ाइलें पढ़ी जा रही हैं…",
 };

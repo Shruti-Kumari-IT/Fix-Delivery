@@ -49,7 +49,7 @@ export const WORKFLOW: { key: string; label: string; icon: LucideIcon; statuses:
   { key: "delivered", label: "Fix Delivered", icon: CheckCircle2, statuses: ["PR_CREATED", "COMPLETED"] },
 ];
 
-export type StageState = "pending" | "processing" | "success" | "failed" | "warning";
+export type StageState = "pending" | "processing" | "success" | "failed" | "warning" | "skipped";
 
 /**
  * Derive each stage's state from the job's real status and its event history.
@@ -65,6 +65,13 @@ export function stageStates(status: JobStatus, reachedStatuses: string[]): Stage
   }
   const cur = stageOf(status);
   const doneStatuses: JobStatus[] = ["VERIFIED", "APPROVED", "COMPLETED", "PR_CREATED"];
+  // A job that finished without ever producing a verified fix (e.g. a security check that found nothing to
+  // upgrade) never went through reproduction, fixing or approval: those stages are "not needed", not "success".
+  if (["APPROVED", "COMPLETED", "PR_CREATED"].includes(status) && !reachedStatuses.includes("VERIFIED")) {
+    const worked = reachedStatuses.map(stageOf).filter((i) => i >= 0 && i < cur);
+    const last = worked.length ? Math.max(...worked) : 0;
+    return WORKFLOW.map((_, i) => (i <= last ? "success" : "skipped"));
+  }
   return WORKFLOW.map((st, i) => {
     if (i < cur) return "success";
     if (i > cur) return "pending";

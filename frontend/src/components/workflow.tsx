@@ -6,7 +6,7 @@ import { t as tx } from "@/lib/i18n";
  */
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { AlertTriangle, Bot, Boxes, Bug, Check, CheckCircle2, CircleDashed, Cpu, FlaskConical, Loader2, Lock,
-  MemoryStick, Network, ShieldCheck, Sparkles, Terminal, X, XCircle } from "lucide-react";
+  MemoryStick, Minus, Network, ShieldCheck, Sparkles, Terminal, X, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { stageStates, WORKFLOW, type StageState } from "@/lib/status";
 import type { JobDetail, JobStatus } from "@/lib/types";
@@ -19,6 +19,7 @@ const STATE_STYLE: Record<StageState, { ring: string; bg: string; text: string; 
   success: { ring: "border-emerald-500/70", bg: "bg-emerald-500/15", text: "text-emerald-400", line: "bg-emerald-500" },
   failed: { ring: "border-rose-500", bg: "bg-rose-500/15", text: "text-rose-400", line: "bg-rose-500" },
   warning: { ring: "border-amber-500", bg: "bg-amber-500/15", text: "text-amber-400", line: "bg-amber-500" },
+  skipped: { ring: "border-dashed border-border", bg: "bg-transparent", text: "text-muted-foreground", line: "bg-border" },
 };
 
 /**
@@ -84,7 +85,7 @@ export function WorkflowTracker({ status, reached, compact }: { status: JobStatu
         {WORKFLOW.map((st, i) => {
           const s = states[i];
           const sty = STATE_STYLE[s];
-          const Icon = s === "success" ? Check : s === "failed" ? X : s === "warning" ? AlertTriangle : st.icon;
+          const Icon = s === "success" ? Check : s === "failed" ? X : s === "warning" ? AlertTriangle : s === "skipped" ? Minus : st.icon;
           return (
             <li key={st.key} className="relative flex items-center gap-3 lg:flex-col lg:gap-2 lg:text-center">
               {i < WORKFLOW.length - 1 && (
@@ -105,8 +106,8 @@ export function WorkflowTracker({ status, reached, compact }: { status: JobStatu
                 </motion.div>
               </div>
               <div className="lg:px-1">
-                <p className={cn("text-xs font-semibold leading-tight", s === "pending" ? "text-muted-foreground" : "text-foreground")}>{tx(st.label)}</p>
-                {!compact && <p className={cn("mt-0.5 text-[10.5px] capitalize", sty.text)}>{tx(s === "processing" ? "in progress" : s)}</p>}
+                <p className={cn("text-xs font-semibold leading-tight", s === "pending" || s === "skipped" ? "text-muted-foreground" : "text-foreground")}>{tx(st.label)}</p>
+                {!compact && <p className={cn("mt-0.5 text-[10.5px] capitalize", sty.text)}>{tx(s === "processing" ? "in progress" : s === "skipped" ? "not needed" : s)}</p>}
               </div>
             </li>
           );
@@ -139,18 +140,35 @@ function Caption({ icon: Icon, title, sub, tone = "text-electric-300" }: { icon:
   );
 }
 
+/** Lines shown in the analysis panel: this job's own isolated code, else its own error log. Never sample code. */
+function analysisLines(job: JobDetail): { lines: string[]; numbered: number[] | null } {
+  const region = job.localization?.regions?.[0];
+  if (region?.code?.length) return { lines: region.code.slice(0, 8).map((c) => c.text), numbered: region.code.slice(0, 8).map((c) => c.line) };
+  const log = (job.issue?.error_log || "").split("\n").map((l) => l.trimEnd()).filter((l) => l.trim());
+  if (log.length) return { lines: log.slice(-6).map((l) => (l.length > 110 ? l.slice(0, 107) + "..." : l)), numbered: null };
+  return { lines: [], numbered: null };
+}
+
 function AnalysisVisual({ job }: { job: JobDetail }) {
-  const files = job.analysis?.affected_files?.length ? job.analysis.affected_files : ["app/main.py", "app/pricing.py", "app/db.py"];
-  const code = ["def checkout(req):", "    items = [i.model_dump() for i in req.items]", "    total = pricing.subtotal(items)",
-    "    total = pricing.apply_coupon(total, req.coupon)", "    charge = payments.charge(total)", "    return {...}"];
+  const regionFiles = (job.localization?.regions ?? []).map((r) => r.file);
+  const files = job.analysis?.affected_files?.length ? job.analysis.affected_files : [...new Set(regionFiles)];
+  const { lines: code, numbered } = analysisLines(job);
+  if (job.job_type === "security_patch") {
+    return (
+      <Panel glow="bg-electric-500/20">
+        <Caption icon={ShieldCheck} title={tx("Checking dependencies for known vulnerabilities")} sub={tx("Reading requirements files and matching versions against security advisories")} />
+      </Panel>
+    );
+  }
   return (
     <Panel glow="bg-electric-500/20">
       <Caption icon={Bot} title={job.demo_mode ? "AI engine is analyzing the error" : "Cloud AI is analyzing the error"} sub="Reading stack traces, locating suspicious functions" />
       <div className="grid gap-4 md:grid-cols-[1fr_auto]">
         <div className="relative overflow-hidden rounded-lg border border-white/10 bg-black/30 p-4 font-mono text-[12px]">
+          {code.length === 0 && <p className="text-slate-500">{tx("Reading the bug report and the project files…")}</p>}
           {code.map((l, i) => (
-            <motion.div key={i} initial={{ opacity: 0.25 }} animate={{ opacity: [0.25, 1, 0.45] }} transition={{ delay: i * 0.25, duration: 1.6, repeat: Infinity, repeatDelay: 1 }}>
-              <span className="mr-3 text-slate-600">{i + 1}</span>{l}
+            <motion.div key={i} initial={{ opacity: 0.25 }} animate={{ opacity: [0.25, 1, 0.45] }} transition={{ delay: i * 0.25, duration: 1.6, repeat: Infinity, repeatDelay: 1 }} className="whitespace-pre">
+              <span className="mr-3 text-slate-600">{numbered ? numbered[i] : i + 1}</span>{l}
             </motion.div>
           ))}
           <div className="pointer-events-none absolute inset-x-0 top-0 h-10 animate-scan bg-gradient-to-b from-transparent via-electric-400/25 to-transparent" />
@@ -338,6 +356,20 @@ function ProblemVisual({ job, status }: { job: JobDetail; status: JobStatus }) {
   );
 }
 
+function NoChangeVisual({ job }: { job: JobDetail }) {
+  const last = [...job.events].reverse().find((e) => e.level === "success" || e.status === "COMPLETED");
+  return (
+    <Panel glow="bg-emerald-500/10">
+      <div className="text-center">
+        <ShieldCheck className="mx-auto mb-3 h-10 w-10 text-emerald-400" />
+        <p className="font-display text-lg font-semibold text-white">{tx(job.job_type === "security_patch" ? "Check complete: nothing to upgrade" : "Finished without code changes")}</p>
+        <p className="mx-auto mt-1 max-w-xl text-sm text-slate-400">{last?.message}</p>
+        <p className="mt-2 text-xs text-slate-500">{tx("No code was changed and no fix was delivered. Nothing was charged.")}</p>
+      </div>
+    </Panel>
+  );
+}
+
 export function StageVisual({ job, status }: { job: JobDetail; status: JobStatus }) {
   const view = (() => {
     switch (status) {
@@ -353,7 +385,9 @@ export function StageVisual({ job, status }: { job: JobDetail; status: JobStatus
         <Panel><div className="text-center"><ShieldCheck className="mx-auto mb-3 h-10 w-10 text-slate-400" /><p className="font-display text-lg font-semibold text-white">{tx("Fix rejected")}</p>
           <p className="mt-1 text-sm text-slate-400">{tx("Your application was left unchanged. Feedback was recorded.")}</p></div></Panel>);
       default:
-        return job.report?.status === "VERIFIED" ? <SuccessVisual job={job} /> : <AnalysisVisual job={job} />;
+        if (job.report?.status === "VERIFIED") return <SuccessVisual job={job} />;
+        if (status === "COMPLETED") return <NoChangeVisual job={job} />;
+        return <AnalysisVisual job={job} />;
     }
   })();
   return (
