@@ -310,8 +310,30 @@ def _pytest(targets, report, timeout):
                 "timed_out": True, "report": report}
 
 
+def _local_deps():
+    """Copy installed dependencies to the container's own memory once: importing them from a host folder
+    (Docker Desktop on Windows/macOS) is slow, and every candidate starts a fresh Python process."""
+    deps = ROOT / ".deps"
+    target = Path("/tmp/fd-deps")
+    if os.name == "nt" or not deps.is_dir() or not Path("/tmp").is_dir():
+        return
+    try:
+        size = sum(f.stat().st_size for f in deps.rglob("*") if f.is_file())
+        if size > 150_000_000:
+            return
+        import shutil
+        shutil.copytree(deps, target)
+        parts = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p and Path(p).resolve() != deps]
+        twin_dir = [p for p in parts if p.endswith("_fd_twin")]
+        rest = [p for p in parts if not p.endswith("_fd_twin")]
+        os.environ["PYTHONPATH"] = os.pathsep.join(twin_dir + [str(target)] + rest)
+    except Exception:
+        pass
+
+
 def main():
     spec = json.loads((ROOT / sys.argv[1]).read_text(encoding="utf-8"))
+    _local_deps()
     out, start = [], time.monotonic()
     for c in spec["candidates"]:
         if time.monotonic() - start > spec["budget"]:

@@ -136,7 +136,11 @@ class Twin:
             "candidates": items, "repro": repro, "regression": regression, "ignore": ignore, "timeout": timeout,
             "reg_timeout": reg_timeout, "budget": budget, "out": out_rel}), encoding="utf-8")
         total = budget + timeout + reg_timeout + 30
-        self.runner.run(self.workspace, ["{python}", "_fd_twin/fd_search.py", spec_rel], self.synthetic_env, total)
+        args = ["{python}", "_fd_twin/fd_search.py", spec_rel]
+        if isinstance(self.runner, DockerRunner):
+            self.runner.run(self.workspace, args, self.synthetic_env, total, tmp_size="256m")
+        else:
+            self.runner.run(self.workspace, args, self.synthetic_env, total)
         results: list[dict] = []
         try:
             raw = json.loads((self.workspace / out_rel).read_text(encoding="utf-8"))

@@ -133,7 +133,7 @@ class DockerRunner(BaseRunner):
         except (OSError, subprocess.TimeoutExpired):
             return False
 
-    def run(self, workspace, args, env, timeout, network=False):
+    def run(self, workspace, args, env, timeout, network=False, tmp_size: str = "64m"):
         name = f"fdtwin-{self.twin_id or 'x'}-{int(time.time() * 1000) % 100000}"
         cmd = [
             "docker", "run", "--rm", "--name", name,
@@ -142,7 +142,7 @@ class DockerRunner(BaseRunner):
             "--memory", settings.twin_memory_limit, "--memory-swap", settings.twin_memory_limit,
             "--pids-limit", str(settings.twin_pids_limit),
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--read-only", "--tmpfs", "/tmp:rw,size=64m,exec",
+            "--read-only", "--tmpfs", f"/tmp:rw,size={tmp_size},exec",
             "--user", "10001:10001",
             "-v", f"{workspace.resolve()}:/twin:rw",
             "-w", "/twin",
