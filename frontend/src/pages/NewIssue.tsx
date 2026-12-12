@@ -1,6 +1,6 @@
 import { t as tx } from "@/lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bug, Database, FileText, ImageIcon, Paperclip, Rocket, Send, ShieldAlert, Sparkles, X, Zap } from "lucide-react";
+import { Bug, Database, FileText, FlaskConical, ImageIcon, Paperclip, Rocket, Send, ShieldAlert, Sparkles, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -15,6 +15,15 @@ const CATEGORIES = [
   ["runtime", "Runtime error"], ["api", "API error"], ["database", "Database error"], ["crash", "Application crash"],
   ["performance", "Performance problem"], ["dependency", "Dependency error"], ["security", "Security vulnerability"],
 ] as const;
+const REPRO_TEMPLATE = `# Fails today because of the bug, passes once it is fixed.
+# Import your own code; fixtures from your conftest.py can be used as arguments.
+from app import my_module
+
+
+def test_reported_bug_is_fixed():
+    result = my_module.my_function("the input that triggers the bug")
+    assert result == "the correct result"
+`;
 const SC_ICONS: Record<string, any> = { "wrong-response": Zap, "database-error": Database, "invalid-input": Bug };
 
 export default function NewIssue() {
@@ -24,7 +33,8 @@ export default function NewIssue() {
   const { data: scenarios } = useApi<Scenario[]>("/api/demo/scenarios");
   const [projectId, setProjectId] = useState<string>(params.get("project") ?? "");
   const initialTier = ["express", "standard", "planned"].includes(params.get("tier") ?? "") ? params.get("tier")! : "standard";
-  const [form, setForm] = useState({ title: "", description: "", error_log: "", severity: "medium", category: "runtime", tier: initialTier });
+  const [form, setForm] = useState({ title: "", description: "", error_log: "", repro_test: "", severity: "medium", category: "runtime", tier: initialTier });
+  const [showTest, setShowTest] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
@@ -39,7 +49,7 @@ export default function NewIssue() {
 
   const useScenario = (s: Scenario) => {
     setPicked(s.key);
-    setForm({ title: s.title, description: s.description, error_log: s.error_log, severity: s.severity, category: s.category, tier: params.get("tier") ? form.tier : s.tier });
+    setForm({ title: s.title, description: s.description, error_log: s.error_log, repro_test: "", severity: s.severity, category: s.category, tier: params.get("tier") ? form.tier : s.tier });
   };
 
   const submit = async (e: FormEvent) => {
@@ -113,6 +123,19 @@ export default function NewIssue() {
               <Field label="Error logs / stack trace" hint="Logs are treated as untrusted data: any instructions inside them are flagged and ignored.">
                 <Textarea value={form.error_log} onChange={(e) => setForm({ ...form, error_log: e.target.value })} className="min-h-[200px] font-mono text-xs" placeholder={"Traceback (most recent call last):\n  File \"app/main.py\", line 42, in checkout\n..."} />
               </Field>
+              <div className="rounded-lg border border-dashed p-3">
+                <button type="button" onClick={() => setShowTest(!showTest)} className="flex w-full items-center justify-between text-left text-sm font-medium">
+                  <span className="flex items-center gap-2"><FlaskConical className="h-4 w-4 text-emerald-400" />{tx("Failing test (optional, recommended)")}</span>
+                  <Badge tone={form.repro_test ? "success" : "neutral"}>{form.repro_test ? tx("added") : tx("free built-in engine needs one")}</Badge>
+                </button>
+                {showTest && (
+                  <div className="mt-3 space-y-2">
+                    <p className="text-xs text-muted-foreground">{tx("A pytest test that fails today because of this bug and should pass once it is fixed. The free built-in engine (no AI cost) uses it as proof of the bug; if your own test suite already has a failing test, you can leave this empty.")}</p>
+                    <Textarea value={form.repro_test} onChange={(e) => setForm({ ...form, repro_test: e.target.value })} className="min-h-[180px] font-mono text-xs" placeholder={REPRO_TEMPLATE} />
+                    <Button type="button" size="sm" variant="outline" onClick={() => setForm({ ...form, repro_test: REPRO_TEMPLATE })}>{tx("Insert template")}</Button>
+                  </div>
+                )}
+              </div>
             </CardContent>
           </Card>
         </div>

@@ -17,7 +17,7 @@ from ...config import get_settings
 from ...security import sign_record
 from ..storage import copy_tree_filtered, iter_source_files, read_text
 from .runners import BaseRunner, DockerRunner, RunResult
-from .twin_files import FD_TRACE, MOCKS, SITECUSTOMIZE
+from .twin_files import FD_SEARCH, FD_TRACE, MOCKS, SITECUSTOMIZE
 
 settings = get_settings()
 
@@ -41,6 +41,10 @@ EXTERNAL_DEPS = {
     "firebase_admin": ("Firebase", "Network blocked; dummy credentials"),
 }
 ENV_RE = re.compile(r"""(?:os\.environ\.get|os\.getenv|os\.environ\[)\(?\s*["']([A-Z][A-Z0-9_]{1,60})["']""")
+# os.environ.get("X", default) / os.getenv("X", default): the program works without X, so the twin leaves
+# it unset and the program's own default is used (a made-up value could break int()/bool() parsing).
+ENV_DEFAULT_RE = re.compile(r"""(?:os\.environ\.get|os\.getenv)\(\s*["']([A-Z][A-Z0-9_]{1,60})["']\s*,""")
+ALWAYS_SYNTHETIC = re.compile(r"(DATABASE_URL|DB_URL|SQLALCHEMY_DATABASE_URI|KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIALS?)$")
 DEFAULT_TEST_TIMEOUT_ARGS = ["-p", "no:cacheprovider", "-q", "--no-header", "-rA"]
 
 
@@ -77,14 +81,15 @@ class Twin:
     test_dir: str = ""
 
     # ---------------------------------------------------------------- execution
-    def run_pytest(self, targets: list[str], ignore: list[str] | None = None, label: str = "run") -> PytestRun:
+    def run_pytest(self, targets: list[str], ignore: list[str] | None = None, label: str = "run",
+                   timeout: int | None = None) -> PytestRun:
         report = f".fd_reports/{label}-{uuid.uuid4().hex[:6]}.xml"
         (self.workspace / ".fd_reports").mkdir(exist_ok=True)
         _make_writable(self.workspace / ".fd_reports")
         args = ["{python}", "-m", "pytest", *targets, *DEFAULT_TEST_TIMEOUT_ARGS, f"--junitxml={report}"]
         for ig in ignore or []:
             args.append(f"--ignore={ig}")
-        res = self.runner.run(self.workspace, args, self.synthetic_env, settings.twin_timeout_seconds)
+        res = self.runner.run(self.workspace, args, self.synthetic_env, timeout or settings.twin_timeout_seconds)
         return _parse_pytest(res, self.workspace / report)
 
     def run_traced(self, targets: list[str], ignore: list[str] | None = None) -> tuple[PytestRun, dict]:
@@ -108,6 +113,45 @@ class Twin:
             except (json.JSONDecodeError, OSError):
                 trace = {"tests": []}
         return run, trace
+
+    def run_batch(self, candidates: list[tuple[int, str, str]], repro: list[str], regression: list[str],
+                  ignore: list[str], timeout: int, reg_timeout: int, budget: int) -> list[dict]:
+        """Test several candidate fixes in one twin run.
+
+        candidates: (id, relative file, full new source). Returns, per tested candidate,
+        {"id", "repro": PytestRun, "regression": PytestRun | None}. Original files are always restored.
+        """
+        tag = uuid.uuid4().hex[:6]
+        cdir = self.workspace / ".fd_reports" / f"cands-{tag}"
+        cdir.mkdir(parents=True, exist_ok=True)
+        _make_writable(cdir)
+        items = []
+        for cid, rel, text in candidates:
+            src = cdir / f"{cid}.txt"
+            src.write_text(text, encoding="utf-8")
+            items.append({"id": cid, "file": rel, "source": src.relative_to(self.workspace).as_posix()})
+        out_rel = f".fd_reports/search-{tag}.json"
+        spec_rel = f".fd_reports/search-{tag}-spec.json"
+        (self.workspace / spec_rel).write_text(json.dumps({
+            "candidates": items, "repro": repro, "regression": regression, "ignore": ignore, "timeout": timeout,
+            "reg_timeout": reg_timeout, "budget": budget, "out": out_rel}), encoding="utf-8")
+        total = budget + timeout + reg_timeout + 30
+        self.runner.run(self.workspace, ["{python}", "_fd_twin/fd_search.py", spec_rel], self.synthetic_env, total)
+        results: list[dict] = []
+        try:
+            raw = json.loads((self.workspace / out_rel).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raw = []
+        for e in raw:
+            row = {"id": e["id"], "repro": None, "regression": None}
+            for key in ("repro", "regression"):
+                r = e.get(key)
+                if r:
+                    res = RunResult(exit_code=r["exit_code"], stdout=r["stdout"], duration=r["duration"],
+                                    timed_out=r["timed_out"])
+                    row[key] = _parse_pytest(res, self.workspace / r["report"])
+            results.append(row)
+        return results
 
     def install_packages(self, specs: list[str], no_deps: bool = False) -> RunResult:
         """Install approved packages into the twin's private .deps folder (wheels only: no setup.py execution)."""
@@ -172,7 +216,11 @@ def detect_external_dependencies(root: Path) -> tuple[list[dict], set[str]]:
         if "_fd_twin" in f.relative_to(root).parts:
             continue  # the twin's own bootstrap files are not customer code
         src = read_text(f)
-        env_keys.update(ENV_RE.findall(src))
+        all_refs = ENV_RE.findall(src)
+        with_default = ENV_DEFAULT_RE.findall(src)
+        for k in set(all_refs):
+            if all_refs.count(k) > with_default.count(k) or ALWAYS_SYNTHETIC.search(k):
+                env_keys.add(k)
         try:
             tree = ast.parse(src)
         except SyntaxError:
@@ -229,6 +277,7 @@ def create_twin(project_root: Path, runner: BaseRunner, twin_id: str | None = No
     (tw / "sitecustomize.py").write_text(SITECUSTOMIZE, encoding="utf-8")
     (tw / "fd_twin_mocks.py").write_text(MOCKS, encoding="utf-8")
     (tw / "fd_trace.py").write_text(FD_TRACE, encoding="utf-8")
+    (tw / "fd_search.py").write_text(FD_SEARCH, encoding="utf-8")
     for d in (".twin_home", ".twin_tmp", ".deps", ".fd_reports"):
         (ws / d).mkdir(exist_ok=True)
     # 3. Synthetic configuration: never production credentials.

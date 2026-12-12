@@ -251,6 +251,23 @@ export const HI: Record<string, string> = {
   "No GitHub? The local workflow still works: download a verified .patch or the patched project ZIP after approval.": "GitHub नहीं है? लोकल तरीक़ा फिर भी काम करता है: स्वीकृति के बाद सत्यापित .patch या पैच किया गया प्रोजेक्ट ZIP डाउनलोड करें।",
   "Platform status": "प्लेटफ़ॉर्म स्थिति", "What this installation is actually running with": "यह इंस्टॉलेशन वास्तव में किसके साथ चल रहा है", "Send test email": "टेस्ट ईमेल भेजें",
   // bug region isolation
+  "Failing test (optional, recommended)": "फ़ेल होने वाला टेस्ट (वैकल्पिक, सुझाया गया)", "added": "जोड़ा गया",
+  "free built-in engine needs one": "मुफ़्त बिल्ट-इन इंजन को एक चाहिए", "Insert template": "टेम्पलेट डालें",
+  "A pytest test that fails today because of this bug and should pass once it is fixed. The free built-in engine (no AI cost) uses it as proof of the bug; if your own test suite already has a failing test, you can leave this empty.":
+    "एक pytest टेस्ट जो आज इस बग की वजह से फ़ेल होता है और बग ठीक होने पर पास होना चाहिए। मुफ़्त बिल्ट-इन इंजन (कोई AI खर्च नहीं) इसे बग के सबूत की तरह इस्तेमाल करता है; अगर आपके टेस्ट में पहले से कोई फ़ेल होने वाला टेस्ट है तो इसे खाली छोड़ सकते हैं।",
+  "Built-in repair engine": "बिल्ट-इन रिपेयर इंजन", "No AI · ₹0": "AI नहीं · ₹0", "tested": "टेस्ट किए",
+  "Known fix patterns were tried on the isolated bug region inside the Error Twin, most likely first. A candidate counts only if the failing test passes and every existing test still passes; among those, the one that changes the passing tests' behaviour least is chosen.":
+    "अलग किए गए बग क्षेत्र पर जाने-पहचाने फ़िक्स पैटर्न Error Twin के अंदर आज़माए गए, सबसे संभावित पहले। कोई फ़िक्स तभी माना जाता है जब फ़ेल टेस्ट पास हो जाए और पहले के सभी टेस्ट पास रहें; उनमें से वह चुना जाता है जो पास होने वाले टेस्ट का व्यवहार सबसे कम बदलता है।",
+  "Other fixes that also passed (ranked lower)": "अन्य फ़िक्स जो पास हुए (कम रैंक)", "Candidates tested": "आज़माए गए फ़िक्स",
+  "Show fewer": "कम दिखाएँ", "Show all": "सभी दिखाएँ", "Fix quality report": "फ़िक्स गुणवत्ता रिपोर्ट",
+  "standard checks met": "मानक जाँच पूरी", "Fix cost ₹0": "फ़िक्स खर्च ₹0",
+  "Evidence a reviewer needs to accept the fix, mapped to ISO/IEC 25010, ISO/IEC/IEEE 29119 and 14764, IEEE 1044 and PEP 8. \"Met\" means the evidence is present; it is not a certification.":
+    "फ़िक्स स्वीकार करने के लिए समीक्षक को जो सबूत चाहिए, ISO/IEC 25010, ISO/IEC/IEEE 29119 और 14764, IEEE 1044 और PEP 8 के अनुसार। \"पूरा\" का अर्थ है सबूत मौजूद है; यह कोई प्रमाणपत्र नहीं है।",
+  "Defect type (ODC)": "दोष प्रकार (ODC)", "IEEE 1044 type": "IEEE 1044 प्रकार", "none": "कोई नहीं", "Change": "बदलाव", "file": "फ़ाइल",
+  "Reviewer checklist": "समीक्षक चेकलिस्ट", "Static analysis:": "स्टैटिक विश्लेषण:", "not installed:": "इंस्टॉल नहीं:",
+  "Commit message (Conventional Commits)": "कमिट संदेश (Conventional Commits)", "Pull request description": "पुल रिक्वेस्ट विवरण",
+  "Regression test to keep in your suite": "अपने टेस्ट में रखने के लिए रिग्रेशन टेस्ट", "Analysis": "विश्लेषण",
+  "Built-in engine · no AI": "बिल्ट-इन इंजन · AI नहीं",
   "Bug Region Isolation": "बग क्षेत्र पहचान", "Own algorithm · no AI": "अपना एल्गोरिदम · AI नहीं",
   "Every test was run inside the Error Twin while recording which lines it executed. Lines run mostly by failing tests are scored as suspicious, and the code is split into blocks so only the buggy part is handed to the fixer.":
     "हर टेस्ट को Error Twin के अंदर चलाया गया और रिकॉर्ड किया गया कि उसने कौन-सी लाइनें चलाईं। जो लाइनें ज़्यादातर फ़ेल होने वाले टेस्ट में चलती हैं उन्हें संदिग्ध माना जाता है, और कोड को ब्लॉक में बाँटकर केवल बग वाला हिस्सा फ़िक्स करने वाले को दिया जाता है।",

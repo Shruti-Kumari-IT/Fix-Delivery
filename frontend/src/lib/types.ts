@@ -69,7 +69,7 @@ export interface Report {
 }
 
 export interface Issue {
-  id: number; project_id: number; title: string; description: string; error_log: string; severity: string;
+  id: number; project_id: number; title: string; description: string; error_log: string; repro_test?: string; severity: string;
   category: string; tier: string; attachments: { name: string; size: number; kind: string }[]; created_at: string;
 }
 
@@ -78,6 +78,8 @@ export interface JobDetail extends JobSummary {
   security_warnings: { file: string; severity: string; title: string; detail: string }[];
   injection_findings: { source: string; line: number; rule: string; severity: string; snippet: string; action: string }[];
   localization: Localization | null;
+  repair_search: RepairSearch | null;
+  quality: QualityReport | null;
   pr_number: number | null; pr_branch: string | null; pr_state: string | null; commit_sha: string | null;
   started_at: string | null; events: JobEvent[]; analysis: Analysis | null; twin: Twin | null;
   code_changes: { file_path: string; diff: string; before: string; after: string; lines_added: number; lines_removed: number }[];
@@ -128,4 +130,26 @@ export interface Localization {
   top_lines: { file: string; line: number; score: number }[]; app_lines_total: number;
   lines_executed_by_failing: number; isolated_lines: number; reduction_pct: number; duration_ms: number; message: string;
   context_chars_full?: number; context_chars_focused?: number;
+}
+
+export interface SearchAttempt {
+  n: number; file: string; line: number; pattern: string; before: string; after: string; result?: string;
+  behaviour_change?: number; report_overlap?: number; chosen?: boolean;
+}
+export interface RepairSearch {
+  tried: number; generated: number; seconds: number; stopped: string; attempts: SearchAttempt[];
+  alternatives: SearchAttempt[];
+  fix?: { file: string; line: number; function: string; pattern: string; pattern_title: string; before: string; after: string; suspiciousness: number };
+}
+export interface QualityReport {
+  version: number; generated_at: string; engine: string; cost_inr: number | null;
+  defect: { odc_type: string; ieee1044_type: string; cwe: { id: string; name: string } | null; severity: string; category: string; location: string; pattern: string | null };
+  root_cause: string;
+  change: { files: string[]; lines_added: number; lines_removed: number; complexity: { file: string; function: string; before: number | null; after: number | null }[] };
+  verification: { reproduction_before: string; reproduction_after: string; regression_passed: number; regression_total: number; newly_broken: string[]; pre_existing_failures: string[] };
+  static_analysis: { ran: boolean; tools: string[]; unavailable: { tool: string; reason: string }[]; new_findings: any[]; resolved_findings: any[]; error?: string };
+  style: { name: string; passed: boolean }[];
+  standards: { standard: string; characteristic: string; evidence: string; met: boolean }[];
+  checklist: { item: string; met: boolean | null }[];
+  verdict: string; commit_message: string; pr_description: string; regression_test: string;
 }

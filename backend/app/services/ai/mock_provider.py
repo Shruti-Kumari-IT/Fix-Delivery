@@ -317,6 +317,9 @@ class MockProvider(AIProvider):
                 continue
         return None
 
+    def has_recipe(self, ctx: IssueContext) -> bool:
+        return self._recipe(ctx) is not None
+
     def analyze(self, ctx: IssueContext) -> Analysis:
         r = self._recipe(ctx)
         if r:
@@ -325,14 +328,15 @@ class MockProvider(AIProvider):
         where = f"{last.project_file}:{last.line} in `{last.function}`" if last else "an unknown location"
         return Analysis(
             error_summary=f"{ctx.exception_type or 'Error'}: {ctx.exception_message or ctx.title}",
-            root_cause=f"The failure surfaces at {where}. The built-in engine has no recipe for this "
-                       "pattern, so the root cause is not established.",
-            explanation="The built-in engine can only analyse the bundled demo scenarios in depth. Configure an "
-                        "Anthropic API key for a full AI analysis of this issue.",
+            root_cause=f"The failure surfaces at {where}. The root cause is located next by Bug Region "
+                       "Isolation and confirmed only if a candidate fix passes the tests.",
+            explanation="Built-in engine (no AI service, no cost): the failing test is traced line by line, the "
+                        "suspicious lines are ranked, and known fix patterns are tried on them inside the Error "
+                        "Twin. A fix is kept only if the failing test passes and every existing test still passes.",
             affected_files=[last.project_file] if last else list(ctx.relevant_files)[:3],
             affected_functions=[last.function] if last else [],
-            proposed_solution="Not available in demonstration mode.",
-            potential_risks=["Analysis is heuristic and unverified."],
+            proposed_solution="Search for a verified single-change fix on the isolated bug region.",
+            potential_risks=["Until a fix is verified this analysis is a hypothesis."],
             recommended_tests=["A test that triggers the reported error"],
             complexity="unknown", confidence=0.15, raw={"recipe": None, "note": DEMO_NOTE},
         )

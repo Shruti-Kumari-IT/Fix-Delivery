@@ -44,6 +44,7 @@ class LocalizationResult:
     regions: list[Region] = field(default_factory=list)
     functions: list[dict] = field(default_factory=list)
     top_lines: list[dict] = field(default_factory=list)
+    ranked_lines: list[dict] = field(default_factory=list)  # every suspicious line (score > 0), best first
     app_lines_total: int = 0
     lines_executed_by_failing: int = 0
     isolated_lines: int = 0
@@ -150,6 +151,8 @@ def isolate_bug_regions(root: Path, trace: dict, frames: list[tuple[str, int]] |
                      for (f, fn), s in sorted(fn_scores.items(), key=lambda x: -x[1])[:5]]
     res.top_lines = [{"file": f, "line": n, "score": s}
                      for (f, n), s in sorted(scores.items(), key=lambda x: (-x[1], x[0]))[:10]]
+    res.ranked_lines = [{"file": f, "line": n, "score": s}
+                        for (f, n), s in sorted(scores.items(), key=lambda x: (-x[1], x[0])) if s > 0][:300]
     res.isolated_lines = sum(r.end - r.start + 1 for r in res.regions)
     if res.app_lines_total:
         res.reduction_pct = round(100.0 * max(0, res.app_lines_total - res.isolated_lines) / res.app_lines_total, 1)

@@ -80,6 +80,8 @@ def deletion_due_at(db: Session, p: Project) -> datetime | None:
 def _redact_job(db: Session, job: RepairJob, counts: dict) -> None:
     job.patch_text = None
     job.localization = None
+    job.repair_search = None
+    job.quality = None
     job.injection_findings = []
     job.security_warnings = []
     job.error_message = REDACTED if job.error_message else None
@@ -136,6 +138,7 @@ def purge_project_data(db: Session, p: Project, reason: str = "manual", actor: U
         counts["bytes_shredded"] += res["bytes"]
         issue.title = f"Issue #{issue.id} (data deleted)"
         issue.description, issue.error_log, issue.attachments = "", "", []
+        issue.repro_test = ""
         counts["issues_redacted"] += 1
     for job in db.query(RepairJob).filter(RepairJob.project_id == p.id).all():
         _redact_job(db, job, counts)

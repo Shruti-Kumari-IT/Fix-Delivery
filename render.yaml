@@ -24,6 +24,8 @@ services:
         value: local               # demo projects run in the built-in sandbox (uploaded code needs Docker)
       - key: TASK_BACKEND
         value: thread
+      - key: AI_PROVIDER
+        value: builtin             # free built-in repair engine (no AI bill); set to llm + ANTHROPIC_API_KEY later
       # Email: Render's free plan blocks SMTP, so use Brevo's HTTPS API (free 300 emails/day)
       - key: BREVO_API_KEY
         sync: false

@@ -44,6 +44,7 @@ async def create_issue(
     title: str = Form(..., min_length=3, max_length=300),
     description: str = Form("", max_length=10_000),
     error_log: str = Form("", max_length=100_000),
+    repro_test: str = Form("", max_length=30_000),
     severity: str = Form("medium"),
     category: str = Form("runtime"),
     tier: str = Form("standard"),
@@ -63,9 +64,16 @@ async def create_issue(
         raise HTTPException(400, "This project has no source code yet. Upload a ZIP or import from GitHub first.")
     if len(attachments) > 6:
         raise HTTPException(400, "At most 6 attachments")
+    if repro_test.strip():
+        from ..services.twin.fix_guard import FixRejected, validate_repro_test
+
+        try:
+            validate_repro_test(repro_test)
+        except FixRejected as e:
+            raise HTTPException(400, f"Reproduction test: {e}") from e
 
     issue = Issue(project_id=project.id, owner_id=user.id, title=title.strip(), description=description.strip(),
-                  error_log=error_log, severity=severity, category=category, tier=tier, attachments=[])
+                  error_log=error_log, repro_test=repro_test.strip(), severity=severity, category=category, tier=tier, attachments=[])
     db.add(issue)
     db.commit()
 

@@ -274,3 +274,61 @@ if pytest is not None:
         except OSError:
             pass
 '''
+
+
+# Batch evaluator for the built-in repair engine: tests many candidate fixes in ONE twin run (one container
+# start instead of one per candidate). For each candidate it swaps the file in, runs the reproduction test,
+# runs the regression suite only if the reproduction passes, and always restores the original file.
+FD_SEARCH = r'''
+import json, os, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(os.environ.get("FD_TWIN_DIR") or os.getcwd()).resolve()
+ARGS = ["-p", "no:cacheprovider", "-q", "--no-header", "-rA"]
+
+
+def _write(rel, text):
+    p = ROOT / rel
+    tmp = p.with_name(p.name + ".fdtmp")
+    tmp.write_text(text, encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o666)
+    except OSError:
+        pass
+    os.replace(tmp, p)
+
+
+def _pytest(targets, report, timeout):
+    t0 = time.monotonic()
+    try:
+        r = subprocess.run([sys.executable, "-m", "pytest", *targets, *ARGS, "--junitxml=" + report], cwd=str(ROOT),
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+        return {"exit_code": r.returncode, "stdout": r.stdout.decode("utf-8", "replace")[-4000:],
+                "duration": round(time.monotonic() - t0, 2), "timed_out": False, "report": report}
+    except subprocess.TimeoutExpired:
+        return {"exit_code": -9, "stdout": "timed out", "duration": round(time.monotonic() - t0, 2),
+                "timed_out": True, "report": report}
+
+
+def main():
+    spec = json.loads((ROOT / sys.argv[1]).read_text(encoding="utf-8"))
+    out, start = [], time.monotonic()
+    for c in spec["candidates"]:
+        if time.monotonic() - start > spec["budget"]:
+            break
+        original = (ROOT / c["file"]).read_text(encoding="utf-8")
+        entry = {"id": c["id"]}
+        try:
+            _write(c["file"], (ROOT / c["source"]).read_text(encoding="utf-8"))
+            entry["repro"] = _pytest(spec["repro"], ".fd_reports/s%d.xml" % c["id"], spec["timeout"])
+            if entry["repro"]["exit_code"] == 0:
+                reg = spec["regression"] + ["--ignore=" + i for i in spec["ignore"]]
+                entry["regression"] = _pytest(reg, ".fd_reports/s%d-reg.xml" % c["id"], spec["reg_timeout"])
+        finally:
+            _write(c["file"], original)
+        out.append(entry)
+        (ROOT / spec["out"]).write_text(json.dumps(out), encoding="utf-8")
+
+
+main()
+'''

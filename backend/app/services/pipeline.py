@@ -23,7 +23,7 @@ from ..models import (
     TwinEnvironment, VerificationReport,
 )
 from ..security import sign_record
-from .ai.base import Analysis, AIProvider, ProviderError, get_provider
+from .ai.base import Analysis, AIProvider, FixProposal, ProviderError, ReproTest, get_provider
 from .ai.context import build_context
 from .events import audit
 from .jobs import add_event, job_notify, set_status
@@ -245,22 +245,55 @@ def _run_repair_job(db: Session, job: RepairJob, root: Path) -> None:
                     return
 
         # ---------------------------------------------------------------- 3. REPRODUCING
-        set_status(db, job, JobStatus.REPRODUCING, "Generating a failing reproduction test from the error report.")
+        set_status(db, job, JobStatus.REPRODUCING, "Preparing a failing reproduction test from the error report.")
         repro_rel = f"{twin.test_dir}/{REPRO_FILENAME}" if twin.test_dir else REPRO_FILENAME
-        try:
-            repro = provider.generate_reproduction_test(ctx, analysis, repro_rel)
-            _record_usage(db, job, provider, "reproduction", repro.usage)
-            validate_repro_test(repro.content)
-        except (ProviderError, FixRejected) as e:
-            db.commit()
-            _needs_investigation(db, job, f"Could not create a reproduction test: {e}",
-                                 "Attach the full stack trace, the failing request payload and the steps to reproduce.")
-            return
-        (twin.workspace / repro_rel).write_text(repro.content, encoding="utf-8")
-        add_event(db, job, f"Reproduction test written to {repro_rel}; running it against the original code.",
-                  stage="REPRODUCING", details={"test": repro.content})
+        repro_targets = [repro_rel]
+        regression_rel_ignore = [repro_rel]
+        reg_targets = [twin.test_dir] if twin.test_dir else ["."]
+        reg_ignore = regression_rel_ignore + ["_fd_twin", ".deps"]
+        regression_before: PytestRun | None = None
+        repro: ReproTest | None = None
+        customer_test = (getattr(issue, "repro_test", "") or "").strip()
+        if customer_test:
+            try:
+                validate_repro_test(customer_test)
+            except FixRejected as e:
+                _needs_investigation(db, job, f"The reproduction test you supplied cannot be used: {e}",
+                                     "Fix the test (it must be a pytest file with at least one test_ function) and submit again.")
+                return
+            repro = ReproTest(content=customer_test, explanation="Reproduction test supplied by the customer.")
+            add_event(db, job, "Using the reproduction test supplied with the issue.", stage="REPRODUCING")
+        else:
+            try:
+                repro = provider.generate_reproduction_test(ctx, analysis, repro_rel)
+                _record_usage(db, job, provider, "reproduction", repro.usage)
+                validate_repro_test(repro.content)
+            except (ProviderError, FixRejected) as e:
+                db.commit()
+                repro = None
+                if provider.is_mock:
+                    # Built-in engine: a test that already fails in the customer's own suite is the best evidence.
+                    regression_before = twin.run_pytest(reg_targets, ignore=reg_ignore, label="regression-before")
+                    failing = _failing_node_ids(twin.workspace, regression_before)
+                    if failing:
+                        repro_targets = failing[:20]
+                        repro = ReproTest(content="", explanation="Failing test(s) already present in the project's suite.")
+                        add_event(db, job, f"No new test needed: {len(failing)} test(s) in your own suite already fail "
+                                           "and are used as the reproduction.", stage="REPRODUCING",
+                                  details={"tests": failing[:20]})
+                if repro is None:
+                    _needs_investigation(
+                        db, job, f"No failing test reproduces this bug yet ({e}).",
+                        "Add a short pytest test that fails because of this bug (the issue form has a template), or "
+                        "a failing test in your project's tests folder, then submit again. The built-in engine needs "
+                        "one failing test as proof of the bug; it never guesses.")
+                    return
+        if repro.content:
+            (twin.workspace / repro_rel).write_text(repro.content, encoding="utf-8")
+            add_event(db, job, f"Reproduction test written to {repro_rel}; running it against the original code.",
+                      stage="REPRODUCING", details={"test": repro.content})
 
-        repro_before = twin.run_pytest([repro_rel], label="repro-before")
+        repro_before = twin.run_pytest(repro_targets, label="repro-before")
         _store_test(db, job, "before", "reproduction", repro_before)
         if not repro_before.executed or repro_before.timed_out:
             _needs_investigation(db, job, "The reproduction test could not execute in the twin "
@@ -277,22 +310,39 @@ def _run_repair_job(db: Session, job: RepairJob, root: Path) -> None:
                   details={"tests": repro_before.tests})
         job_notify(db, job, f"Bug reproduced for {job.id}", "The reported error was reproduced inside the Error Twin.", "info")
 
-        regression_rel_ignore = [repro_rel]
-        reg_targets = [twin.test_dir] if twin.test_dir else ["."]
-        regression_before = twin.run_pytest(reg_targets, ignore=regression_rel_ignore + ["_fd_twin", ".deps"],
-                                            label="regression-before")
+        if regression_before is None:
+            regression_before = twin.run_pytest(reg_targets, ignore=reg_ignore, label="regression-before")
         _store_test(db, job, "before", "regression", regression_before)
+        if regression_before.total and regression_before.errors == regression_before.total:
+            first = next((t["message"] for t in regression_before.tests if t["message"]), "")
+            _needs_investigation(db, job, "Every existing test errors inside the Error Twin before any change "
+                                          f"({first[:200] or 'setup error'}). That points to a missing setting or "
+                                          "dependency, not to the reported bug, so no fix was attempted.",
+                                 "Check requirements.txt and any settings the tests need, then submit again.")
+            return
 
         # ---------------------------------------------------------------- 3b. BUG REGION ISOLATION
-        _localize(db, job, twin, repro_rel, reg_targets, ctx)
+        _localize(db, job, twin, repro_targets, reg_targets, ctx)
+
+        # ---------------------------------------------------------------- 3c. BUILT-IN REPAIR ENGINE (no AI, no cost)
+        search_proposal: FixProposal | None = None
+        search_info: dict | None = None
+        if provider.is_mock and not getattr(provider, "has_recipe", lambda c: False)(ctx):
+            search_proposal, search_info = _search_fix(db, job, twin, ctx, repro_targets, reg_targets, reg_ignore,
+                                                       regression_before, repro_before, row)
+            if search_proposal is None:
+                return
 
         # ---------------------------------------------------------------- 4. FIX + 5. TESTING (up to 2 attempts)
-        max_attempts = 1 if provider.is_mock else 2
+        max_attempts = 1 if provider.is_mock or search_proposal is not None else 2
         previous = ""
         for attempt in range(1, max_attempts + 1):
             try:
-                proposal = provider.generate_fix(ctx, analysis, repro, repro_before.log, previous)
-                _record_usage(db, job, provider, "fix", proposal.usage)
+                if search_proposal is not None:
+                    proposal = search_proposal
+                else:
+                    proposal = provider.generate_fix(ctx, analysis, repro, repro_before.log, previous)
+                    _record_usage(db, job, provider, "fix", proposal.usage)
                 changes = validate_and_apply(twin.workspace, proposal.edits)
             except (ProviderError, FixRejected) as e:
                 db.commit()
@@ -316,22 +366,25 @@ def _run_repair_job(db: Session, job: RepairJob, root: Path) -> None:
             job_notify(db, job, f"Fix generated for {job.id}", proposal.explanation[:300], "info")
 
             set_status(db, job, JobStatus.TESTING, "Re-running the reproduction test and the regression suite.")
-            repro_after = twin.run_pytest([repro_rel], label="repro-after")
+            repro_after = twin.run_pytest(repro_targets, label="repro-after")
             _store_test(db, job, "after", "reproduction", repro_after)
-            regression_after = twin.run_pytest(reg_targets, ignore=regression_rel_ignore + ["_fd_twin", ".deps"],
-                                               label="regression-after")
+            regression_after = twin.run_pytest(reg_targets, ignore=reg_ignore, label="regression-after")
             _store_test(db, job, "after", "regression", regression_after)
 
             verdict = evaluate(repro_before, repro_after, regression_before, regression_after)
             warnings = scan_patch(changes)
             job.security_warnings = warnings
+            repro_text = repro.content or ("# Existing failing test(s) in your suite used as the reproduction:\n"
+                                           + "\n".join(f"#   {t}" for t in repro_targets))
             report = _build_report(job, verdict, repro_before, repro_after, regression_before, regression_after,
-                                   changes, repro.content, twin)
+                                   changes, repro_text, twin)
             db.add(report)
             db.commit()
             if verdict["verified"]:
                 row.verified_by_tests = True
                 db.commit()
+                _quality(db, job, row, changes, verdict, repro_before, repro_after, regression_before,
+                         regression_after, repro_text, search_info)
                 mock_calls = twin.mock_calls()[:20]
                 _destroy_twin(db, job, twin, twin_row)  # evidence is stored; delete the twin before handing over
                 set_status(db, job, JobStatus.VERIFIED, "Verification passed: " + verdict["summary"], level="success",
@@ -357,7 +410,7 @@ def _run_repair_job(db: Session, job: RepairJob, root: Path) -> None:
         _destroy_twin(db, job, twin, twin_row)
 
 
-def _localize(db: Session, job: RepairJob, twin: Twin, repro_rel: str, reg_targets: list[str], ctx) -> None:
+def _localize(db: Session, job: RepairJob, twin: Twin, repro_targets: list[str], reg_targets: list[str], ctx) -> None:
     """Spectrum-based fault localization inside the twin; never blocks the repair if it cannot run."""
     from .ai.llm_provider import focused_sources
     from .localization import isolate_bug_regions
@@ -366,8 +419,9 @@ def _localize(db: Session, job: RepairJob, twin: Twin, repro_rel: str, reg_targe
               stage="LOCALIZING")
     try:
         # pytest runs only the file when given both a file and its folder, so never pass both
-        covered = any(t in (".", "") or repro_rel.startswith(t.rstrip("/") + "/") for t in reg_targets)
-        targets = list(reg_targets) if covered else [repro_rel, *reg_targets]
+        covered = all(any(t in (".", "") or r.startswith(t.rstrip("/") + "/") for t in reg_targets)
+                      for r in repro_targets)
+        targets = list(reg_targets) if covered else [*repro_targets, *reg_targets]
         run, trace = twin.run_traced(targets, ignore=["_fd_twin", ".deps"])
         frames = [(f.project_file, f.line) for f in ctx.frames if f.project_file]
         result = isolate_bug_regions(twin.workspace, trace, frames)
@@ -395,6 +449,87 @@ def _localize(db: Session, job: RepairJob, twin: Twin, repro_rel: str, reg_targe
     except Exception as e:  # localization is an aid, not a gate
         db.rollback()
         add_event(db, job, f"Bug Region Isolation could not run: {e}", level="warning", stage="LOCALIZING")
+
+
+def _failing_node_ids(workspace: Path, run: PytestRun) -> list[str]:
+    """pytest node ids (path/to/test_x.py::Class::name) of the failed tests in a JUnit result."""
+    out = []
+    for t in run.tests:
+        if t["outcome"] not in ("failed", "error"):
+            continue
+        parts = [p for p in t["classname"].split(".") if p]
+        for i in range(len(parts), 0, -1):
+            rel = "/".join(parts[:i]) + ".py"
+            if (workspace / rel).is_file():
+                out.append("::".join([rel, *parts[i:], t["name"]]))
+                break
+    return sorted(set(out))
+
+
+def _search_fix(db: Session, job: RepairJob, twin: Twin, ctx, repro_targets, reg_targets, reg_ignore,
+                regression_before: PytestRun, repro_before: PytestRun, analysis_row: AIAnalysis):
+    """Built-in repair engine: try fix patterns on the isolated bug region, best first, inside the twin."""
+    from .repair.search import edits_from_texts, search_repair
+
+    loc = job.localization or {}
+    ranked = list(loc.get("ranked_lines") or [])
+    if not ranked:  # no trace: fall back to the stack trace lines
+        ranked = [{"file": f.project_file, "line": f.line, "score": 0.5} for f in ctx.frames if f.project_file]
+    add_event(db, job, "Built-in repair engine: trying known fix patterns on the most suspicious lines, best first. "
+                       "No AI service is used.", stage="SEARCHING")
+
+    def progress(done: int, total: int) -> None:
+        add_event(db, job, f"Repair search: {done} of {total} candidate fixes tested.", stage="SEARCHING")
+
+    issue = job.issue
+    issue_text = f"{issue.title}\n{issue.description}\n{issue.error_log[-4000:]}" if issue else ""
+    sr = search_repair(twin, ranked, repro_targets, reg_targets, reg_ignore, regression_before,
+                       repro_before.duration, issue_text=issue_text, progress=progress)
+    info = sr.to_dict()
+    job.repair_search = info
+    db.commit()
+    if not sr.found:
+        _needs_investigation(
+            db, job, f"The built-in repair engine could not find a verified fix: {sr.stopped} "
+                     f"({sr.generated} candidates from {len(ranked)} suspicious lines, {info['seconds']}s).",
+            "This bug needs a change larger than one fix pattern (for example new logic or several coordinated "
+            "edits). A developer can start from the isolated bug region shown on this page, or the AI engine can "
+            "be enabled for this job.")
+        return None, info
+    c = sr.found
+    original = (twin.workspace / c.file).read_text(encoding="utf-8")
+    edits = edits_from_texts(c.file, original, c.new_source)
+    pat = c.info
+    explanation = (f"{pat.title} in {c.file}:{c.line} ({c.function}): `{c.before}` -> `{c.after}`. {pat.why} "
+                   f"Found after testing {sr.tried} candidate fix(es) in {info['seconds']}s.")
+    analysis_row.root_cause = f"{pat.title} at {c.file}:{c.line} in {c.function}(): `{c.before}` should be `{c.after}`."
+    analysis_row.explanation = pat.why
+    analysis_row.proposed_solution = f"Change `{c.before}` to `{c.after}`."
+    analysis_row.affected_files = [c.file]
+    analysis_row.affected_functions = [c.function]
+    analysis_row.confidence = 0.8
+    analysis_row.complexity = "low"
+    analysis_row.raw = dict(analysis_row.raw or {}, repair_search=info.get("fix"))
+    db.commit()
+    add_event(db, job, f"Candidate fix found by the built-in engine after {sr.tried} tries: {c.describe()}.",
+              level="success", stage="SEARCHING", details=info.get("fix"))
+    return FixProposal(edits=edits, explanation=explanation), info
+
+
+def _quality(db: Session, job: RepairJob, analysis_row, changes, verdict, rb, ra, gb, ga, repro_text, search_info):
+    from .repair.quality import build_quality_report
+
+    try:
+        job.quality = build_quality_report(job, analysis_row, changes, verdict, rb, ra, gb, ga, repro_text, search_info)
+        db.commit()
+        met = sum(1 for s in job.quality["standards"] if s["met"])
+        add_event(db, job, f"Quality report: {met}/{len(job.quality['standards'])} standard checks met "
+                           f"({job.quality['verdict']}).", level="success" if met == len(job.quality["standards"])
+                  else "warning", stage="TESTING")
+    except Exception as e:  # noqa: BLE001 - the report is evidence, not a gate
+        db.rollback()
+        log.exception("quality report failed")
+        add_event(db, job, f"Quality report could not be built: {e}", level="warning", stage="TESTING")
 
 
 def _approved_requirements(req_file: Path) -> list[str]:

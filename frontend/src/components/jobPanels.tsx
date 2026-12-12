@@ -1,7 +1,7 @@
 import { t as tx } from "@/lib/i18n";
 import { motion } from "framer-motion";
-import { AlertTriangle, ArrowRight, BadgeCheck, Bot, Boxes, CheckCircle2, Clock, Crosshair, FileCode2, FlaskConical, Info, Lock,
-  ShieldAlert, ShieldCheck, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, BadgeCheck, Bot, Boxes, CheckCircle2, ClipboardCheck, Clock, Crosshair, FileCode2, FlaskConical, Info, Lock,
+  ShieldAlert, ShieldCheck, Wrench, XCircle } from "lucide-react";
 import { useState } from "react";
 import type { BugRegion, JobDetail, TestRun } from "@/lib/types";
 import { cn, formatDate, formatDuration } from "@/lib/utils";
@@ -15,9 +15,9 @@ export function AnalysisCard({ job }: { job: JobDetail }) {
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2"><Bot className="h-4 w-4 text-electric-400" />{tx("AI analysis")}</CardTitle>
+          <CardTitle className="flex items-center gap-2"><Bot className="h-4 w-4 text-electric-400" />{a.is_mock ? tx("Analysis") : tx("AI analysis")}</CardTitle>
           <div className="flex flex-wrap gap-1.5">
-            {a.is_mock ? <Badge tone="info">{tx("Built-in AI engine")}</Badge> : <Badge tone="info">{tx("Cloud AI · ")}{a.model}</Badge>}
+            {a.is_mock ? <Badge tone="info">{tx("Built-in engine · no AI")}</Badge> : <Badge tone="info">{tx("Cloud AI · ")}{a.model}</Badge>}
             {a.verified_by_tests ? <Badge tone="success"><BadgeCheck className="h-3 w-3" />{tx("Confirmed by tests")}</Badge> : <Badge tone="neutral">{tx("Unverified hypothesis")}</Badge>}
           </div>
         </div>
@@ -345,3 +345,109 @@ export function IssueCard({ job }: { job: JobDetail }) {
 }
 
 export { FlaskConical };
+
+const PATTERN_LABEL: Record<string, string> = {
+  shallow_copy: "Shallow copy", mutable_default: "Mutable default", wrong_key: "Wrong key", comparison: "Comparison",
+  boolean: "Boolean operator", off_by_one: "Off-by-one", arithmetic: "Arithmetic", negation: "Inverted condition",
+  constant: "Flag value", swap_args: "Argument order", wrong_variable: "Wrong variable",
+};
+
+export function RepairSearchCard({ job }: { job: JobDetail }) {
+  const s = job.repair_search;
+  const [all, setAll] = useState(false);
+  if (!s) return null;
+  const attempts = all ? s.attempts : s.attempts.slice(0, 8);
+  return (
+    <Card className="border-emerald-500/30">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2"><Wrench className="h-4 w-4 text-emerald-400" />{tx("Built-in repair engine")}</CardTitle>
+          <div className="flex gap-2"><Badge tone="success">{tx("No AI · ₹0")}</Badge><Badge tone="neutral">{s.tried}/{s.generated} {tx("tested")} · {s.seconds}s</Badge></div>
+        </div>
+        <CardDescription>{tx("Known fix patterns were tried on the isolated bug region inside the Error Twin, most likely first. A candidate counts only if the failing test passes and every existing test still passes; among those, the one that changes the passing tests' behaviour least is chosen.")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {s.fix ? (
+          <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3">
+            <p className="flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-300"><BadgeCheck className="h-4 w-4" />{s.fix.pattern_title}</p>
+            <p className="mt-1 font-mono text-xs">{s.fix.file}:{s.fix.line} · {s.fix.function}()</p>
+            <p className="mt-2 font-mono text-xs"><span className="rounded bg-rose-500/15 px-1 line-through">{s.fix.before}</span> <ArrowRight className="inline h-3 w-3" /> <span className="rounded bg-emerald-500/15 px-1">{s.fix.after}</span></p>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">{s.stopped}</p>
+        )}
+        {s.alternatives?.length > 0 && (
+          <div>
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx("Other fixes that also passed (ranked lower)")}</p>
+            {s.alternatives.map((a) => (
+              <p key={a.n} className="font-mono text-[11px] text-muted-foreground">{a.file}:{a.line} <code>{a.before}</code> → <code>{a.after}</code>{a.behaviour_change !== undefined ? ` · Δ ${a.behaviour_change}` : ""}</p>
+            ))}
+          </div>
+        )}
+        <div>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx("Candidates tested")}</p>
+          <div className="space-y-1">
+            {attempts.map((a) => (
+              <div key={a.n} className={cn("flex flex-wrap items-center gap-2 rounded-md border p-1.5 text-[11px]", a.chosen && "border-emerald-500/50")}>
+                <span className="tabular-nums text-muted-foreground">#{a.n}</span><Badge tone="neutral">{PATTERN_LABEL[a.pattern] ?? a.pattern}</Badge>
+                <span className="font-mono">{a.file}:{a.line}</span>
+                <span className={cn("ml-auto", a.result?.startsWith("plausible") ? "text-emerald-600 dark:text-emerald-300" : "text-muted-foreground")}>{a.result}</span>
+              </div>
+            ))}
+          </div>
+          {s.attempts.length > 8 && <button type="button" className="mt-1 text-xs text-primary hover:underline" onClick={() => setAll(!all)}>{all ? tx("Show fewer") : `${tx("Show all")} ${s.attempts.length}`}</button>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export function QualityCard({ job }: { job: JobDetail }) {
+  const q = job.quality;
+  if (!q) return null;
+  const met = q.standards.filter((s) => s.met).length;
+  return (
+    <Card className="border-electric-500/30">
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2"><ClipboardCheck className="h-4 w-4 text-electric-400" />{tx("Fix quality report")}</CardTitle>
+          <div className="flex flex-wrap gap-2">
+            <Badge tone={met === q.standards.length ? "success" : "warning"}>{met}/{q.standards.length} {tx("standard checks met")}</Badge>
+            {q.cost_inr === 0 && <Badge tone="success">{tx("Fix cost ₹0")}</Badge>}
+          </div>
+        </div>
+        <CardDescription>{tx("Evidence a reviewer needs to accept the fix, mapped to ISO/IEC 25010, ISO/IEC/IEEE 29119 and 14764, IEEE 1044 and PEP 8. \"Met\" means the evidence is present; it is not a certification.")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        <Section title="Root cause">{q.root_cause}</Section>
+        <div className="grid grid-cols-2 gap-2 text-xs md:grid-cols-4">
+          {[[tx("Defect type (ODC)"), q.defect.odc_type], [tx("IEEE 1044 type"), q.defect.ieee1044_type],
+            [tx("CWE"), q.defect.cwe ? q.defect.cwe.id : tx("none")], [tx("Change"), `${q.change.files.length} ${tx("file")} · +${q.change.lines_added}/-${q.change.lines_removed}`]].map(([k, v]) => (
+            <div key={k} className="rounded-lg bg-muted/40 p-2"><p className="text-muted-foreground">{k}</p><p className="font-semibold">{v}</p></div>
+          ))}
+        </div>
+        <div className="space-y-1.5">
+          {q.standards.map((s, i) => (
+            <div key={i} className="flex items-start gap-2 rounded-md border p-2 text-xs">
+              {s.met ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" /> : <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />}
+              <div><p className="font-medium">{s.standard} · {s.characteristic}</p><p className="text-muted-foreground">{s.evidence}</p></div>
+            </div>
+          ))}
+        </div>
+        <div>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx("Reviewer checklist")}</p>
+          {q.checklist.map((c, i) => (
+            <p key={i} className="flex items-start gap-1.5 text-xs">
+              {c.met === null ? <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" /> : c.met ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" /> : <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />}{c.item}
+            </p>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">{tx("Static analysis:")} {q.static_analysis.ran ? q.static_analysis.tools.join(", ") : tx("not run")}
+          {q.static_analysis.unavailable?.length ? ` · ${tx("not installed:")} ${q.static_analysis.unavailable.map((u) => u.tool).join(", ")}` : ""}</p>
+        <CodeBlock title={tx("Commit message (Conventional Commits)")} code={q.commit_message} maxHeight={200} />
+        <CodeBlock title={tx("Pull request description")} code={q.pr_description} maxHeight={260} />
+        {q.regression_test && <CodeBlock title={tx("Regression test to keep in your suite")} code={q.regression_test} maxHeight={220} />}
+      </CardContent>
+    </Card>
+  );
+}

@@ -32,7 +32,7 @@ def project_out(p: Project, extra: dict | None = None) -> dict:
 
 def issue_out(i: Issue) -> dict:
     return {"id": i.id, "project_id": i.project_id, "title": i.title, "description": i.description,
-            "error_log": i.error_log, "severity": i.severity, "category": i.category, "tier": i.tier,
+            "error_log": i.error_log, "repro_test": i.repro_test or "", "severity": i.severity, "category": i.category, "tier": i.tier,
             "attachments": [{k: a[k] for k in ("name", "size", "kind") if k in a} for a in (i.attachments or [])],
             "created_at": iso(i.created_at)}
 
@@ -108,6 +108,8 @@ def job_detail(j: RepairJob) -> dict:
         "security_warnings": j.security_warnings or [],
         "injection_findings": j.injection_findings or [],
         "localization": j.localization,
+        "repair_search": j.repair_search,
+        "quality": j.quality,
         "pr_number": j.pr_number, "pr_branch": j.pr_branch, "pr_state": j.pr_state, "commit_sha": j.commit_sha,
         "started_at": iso(j.started_at),
         "events": [event_out(e) for e in j.events],

@@ -86,6 +86,18 @@ Notes: the free plan sleeps after 15 minutes without visitors (the first visit t
 demo projects; repairing uploaded customer code needs Docker, which the free plan does not provide. With `ENVIRONMENT=production` the app refuses to
 start with the demo admin password, so set your own.
 
+## Free built-in repair engine (no AI, ₹0 per fix)
+
+With no AI key (or `AI_PROVIDER=builtin`) every repair uses Fix Delivery's own engine:
+
+1. **Reproduce**: the customer's failing test (optional field on the issue form) or a test that already fails in their suite proves the bug. Without a failing test the engine asks for one instead of guessing.
+2. **Bug Region Isolation** ranks every line the failing test executes (Ochiai SBFL).
+3. **Fix patterns** are applied to the suspicious lines: shallow copy, mutable default argument, wrong key/field, comparison and off-by-one boundaries, boolean and arithmetic operators, inverted conditions, argument order, wrong variable. Edits keep the file's own formatting.
+4. **Verified search** in the Error Twin: a candidate counts only if the failing test passes and every previously passing test still passes. Precise patterns are tried before condition-inverting ones, and among plausible fixes the one that changes the passing tests' behaviour least is chosen (patch-correctness heuristic after Xiong et al., ICSE 2018). Other plausible fixes are listed for the reviewer.
+5. **Fix quality report** for every verified fix: ODC / IEEE 1044 classification, CWE where one applies, before/after static analysis (project rules, Bandit, Semgrep when installed), cyclomatic complexity, PEP 8 checks, an ISO/IEC 25010, ISO/IEC/IEEE 29119 and 14764 checklist, a Conventional Commits message, a pull-request description and the regression test to keep.
+
+The engine fixes bugs that need one focused change. Bugs that need new logic or several coordinated edits end as "Needs investigation" with the isolated bug region, never with an unverified guess.
+
 ## Business features
 
 - **GST tax invoices**: every payment (Razorpay, verified UPI, prepaid fix, coupon) emails a PDF tax invoice; customers can download it from Billing or the repair job. Set `GSTIN`, `BUSINESS_ADDRESS` in `.env`.
@@ -134,7 +146,7 @@ fix-delivery/
 ## Known limitations (MVP)
 
 - Python projects only, with FastAPI and Flask prioritised. Twins are L2 "service twins" (one service plus mocks). Multi-service slice twins, race conditions and performance bugs are out of scope, as the business plan specifies.
-- Demonstration mode only reproduces the bundled ShopKart bug patterns (and close variants). Anything else needs a cloud AI API key.
+- The free built-in engine needs one failing test and fixes single-change bugs (see the fix patterns above). Larger changes need a developer or the cloud AI engine.
 - The local sandbox is **not** a security boundary. It is only used for the platform's own demo code. Use Docker for real customer code.
 - Customer approval and the PR are the final steps. Canary rollout and Argo CD deployment from the business plan are not implemented: customers merge and deploy themselves.
 - Forgot-password writes the reset link to the server log (shown in the UI in development) because no email provider is configured.

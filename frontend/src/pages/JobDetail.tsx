@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/common";
 import { DeliveryPromise, PaymentCard } from "@/components/PaymentCard";
 import ReviewCard from "@/components/ReviewCard";
-import { AnalysisCard, BugRegionCard, ChangesPanel, InjectionCard, IssueCard, ReportCard, TestsPanel, Timeline, TwinCard } from "@/components/jobPanels";
+import { AnalysisCard, BugRegionCard, ChangesPanel, InjectionCard, IssueCard, QualityCard, RepairSearchCard, ReportCard, TestsPanel, Timeline, TwinCard } from "@/components/jobPanels";
 import { Badge, Button, Card, CardContent, ErrorState, Progress, Skeleton, StatusBadge, Tabs } from "@/components/ui";
 import { StageVisual, usePacedStatus, WorkflowTracker } from "@/components/workflow";
 import { api, download, errorMessage } from "@/lib/api";
@@ -105,7 +105,7 @@ export default function JobDetail() {
         {tab === "overview" && (
           <div className="grid gap-4 xl:grid-cols-2">
             <div className="space-y-4"><InjectionCard job={job} /><BugRegionCard job={job} /><AnalysisCard job={job} /><IssueCard job={job} /></div>
-            <div className="space-y-4"><TwinCard job={job} /></div>
+            <div className="space-y-4"><QualityCard job={job} /><RepairSearchCard job={job} /><TwinCard job={job} /></div>
           </div>
         )}
         {tab === "changes" && <ChangesPanel job={job} />}
@@ -113,6 +113,7 @@ export default function JobDetail() {
         {tab === "report" && (
           <div className="space-y-3">
             <ReportCard job={job} />
+            <QualityCard job={job} />
             {job.report && <Button variant="outline" onClick={() => download(`/api/jobs/${job.id}/report`, `${job.id}-verification.json`)}><FileJson className="h-4 w-4" />{tx("Download evidence pack (JSON)")}</Button>}
           </div>
         )}

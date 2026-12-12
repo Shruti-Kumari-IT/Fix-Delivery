@@ -147,8 +147,8 @@ class Settings(BaseSettings):
 
     @property
     def effective_ai_provider(self) -> str:
-        if self.ai_provider == "mock":
-            return "mock"
+        if self.ai_provider in ("mock", "builtin", "free"):
+            return "mock"  # built-in engine: fix patterns + verified search, no AI service, no cost
         if self.ai_provider in ("llm", "cloud"):
             return "llm"
         return "llm" if self.anthropic_api_key else "mock"

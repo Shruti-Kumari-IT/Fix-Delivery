@@ -131,6 +131,7 @@ class Issue(Base):
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str] = mapped_column(Text, default="")
     error_log: Mapped[str] = mapped_column(Text, default="")
+    repro_test: Mapped[str] = mapped_column(Text, default="", server_default="")  # optional failing pytest test
     severity: Mapped[str] = mapped_column(String(20), default="medium")
     category: Mapped[str] = mapped_column(String(40), default="runtime")
     tier: Mapped[str] = mapped_column(String(20), default="standard")
@@ -160,6 +161,8 @@ class RepairJob(Base):
     security_warnings: Mapped[list] = mapped_column(JSON, default=list)
     injection_findings: Mapped[list] = mapped_column(JSON, default=list)
     localization: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # Bug Region Isolation result
+    repair_search: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # built-in repair engine log
+    quality: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # fix quality / standards report
     pr_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pr_branch: Mapped[str | None] = mapped_column(String(200), nullable=True)
