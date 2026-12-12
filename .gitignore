@@ -1,0 +1,28 @@
+# secrets
+.env
+.env.*
+!.env.example
+backend/data/
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# node
+node_modules/
+frontend/dist/
+
+# editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# local files
+*.zip
+*.tgz
+*-log.txt

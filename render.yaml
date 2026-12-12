@@ -1,0 +1,53 @@
+# Render Blueprint: one free web service running the whole app (frontend + API + demo Error Twins).
+# Render > New > Blueprint > pick this repository. Fill in the values marked "sync: false" when asked.
+services:
+  - type: web
+    name: fix-delivery
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL          # Neon connection string (postgresql://...)
+        sync: false
+      - key: APP_BASE_URL          # your site address, e.g. https://fix-delivery.onrender.com
+        sync: false
+      - key: ADMIN_EMAIL           # your admin login
+        sync: false
+      - key: ADMIN_PASSWORD        # a strong password only you know
+        sync: false
+      - key: TWIN_RUNNER
+        value: local               # demo projects run in the built-in sandbox (uploaded code needs Docker)
+      - key: TASK_BACKEND
+        value: thread
+      # Email: Render's free plan blocks SMTP, so use Brevo's HTTPS API (free 300 emails/day)
+      - key: BREVO_API_KEY
+        sync: false
+      - key: SMTP_FROM             # the sender address you verified in Brevo
+        sync: false
+      # Payments
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: UPI_ID
+        sync: false
+      - key: UPI_PAYEE_NAME
+        sync: false
+      # Optional extras
+      - key: SUPPORT_WHATSAPP
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_SMS_FROM
+        sync: false
+      - key: GSTIN
+        sync: false

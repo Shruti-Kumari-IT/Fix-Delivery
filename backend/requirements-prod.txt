@@ -1,0 +1,8 @@
+-r requirements.txt
+# PostgreSQL driver
+psycopg[binary]==3.2.3
+# Background processing with Celery + Redis (TASK_BACKEND=celery)
+celery==5.4.0
+redis==5.2.1
+# Optional extra scanners (network needed for live advisory data)
+pip-audit==2.7.3

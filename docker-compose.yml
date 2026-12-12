@@ -1,0 +1,65 @@
+# Production-style stack: PostgreSQL + Redis + API + Celery worker/beat + Docker-isolated Error Twins.
+#   1. cp .env.example .env   (set SECRET_KEY, POSTGRES_PASSWORD, optionally ANTHROPIC_API_KEY)
+#   2. docker compose build twin-image && docker compose up -d --build
+#   3. open http://localhost:8000
+#
+# Twin workspaces live in /var/lib/fixdelivery on the HOST and are mounted at the SAME path in the api/worker
+# containers, so `docker run -v <path>:/twin` from inside them resolves on the host.
+# The Docker socket is mounted only into the trusted api/worker services, never into Error Twins.
+
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://fixdelivery:${POSTGRES_PASSWORD:-change-me}@postgres:5432/fixdelivery
+    REDIS_URL: redis://redis:6379/0
+    TASK_BACKEND: celery
+    TWIN_RUNNER: docker
+    STORAGE_DIR: /var/lib/fixdelivery/storage
+    ENVIRONMENT: production
+  volumes:
+    - /var/lib/fixdelivery:/var/lib/fixdelivery
+    - /var/run/docker.sock:/var/run/docker.sock
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fixdelivery
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: fixdelivery
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fixdelivery"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  api:
+    <<: *app
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *app
+    command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2
+
+  beat:
+    <<: *app
+    command: celery -A app.workers.celery_app beat --loglevel=info
+
+  # Build-only service for the twin base image: `docker compose build twin-image`
+  twin-image:
+    build: { context: ., dockerfile: docker/twin.Dockerfile }
+    image: fixdelivery-twin:latest
+    profiles: ["build"]
+
+volumes:
+  pgdata:
