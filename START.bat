@@ -1,6 +1,8 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+rem Security scanners installed with pipx (semgrep, pip-audit) live here
+set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 if not exist ".venv\Scripts\python.exe" ( echo Run INSTALL.bat first. & pause & exit /b 1 )
 if not exist "frontend\dist\index.html" ( echo Frontend not built. Run INSTALL.bat first. & pause & exit /b 1 )
 rem Restart cleanly: stop a previous Fix Delivery server if one is still running

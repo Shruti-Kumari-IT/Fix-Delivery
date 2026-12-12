@@ -95,6 +95,18 @@ def recover_interrupted_jobs() -> None:
         db.close()
 
 
+def _seal_legacy() -> None:
+    from .services.vault import seal_legacy_sources
+
+    db = SessionLocal()
+    try:
+        r = seal_legacy_sources(db, shred_work=settings.task_backend == "thread")
+        if r["sealed"] or r["failed"] or r["work_folders_shredded"]:
+            log.info("Vault start-up check: %s", r)
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.environment == "production":
@@ -107,6 +119,7 @@ async def lifespan(app: FastAPI):
     if settings.seed_demo_data:
         seed()
     import_payment_qr()
+    _seal_legacy()
     if settings.task_backend == "thread":
         recover_interrupted_jobs()
     from .workers.scheduler import start_background_scheduler, stop_background_scheduler, tick

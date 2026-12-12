@@ -164,3 +164,40 @@ def destroy_key(p: Project) -> bool:
     had = bool(p.data_key_wrapped)
     p.data_key_wrapped = None
     return had
+
+
+# ---------------------------------------------------------------------------------------------- startup hygiene
+def seal_legacy_sources(db, shred_work: bool = True) -> dict:
+    """Run once at start-up so no customer code is left on disk in plain form.
+
+    * Projects uploaded before the vault existed still have a plain ``source`` folder: encrypt them now.
+    * Temporary decrypted work folders left behind by a crash or power cut are shredded.
+    Bundled demo apps (outside the storage folder) are never touched.
+    """
+    storage_root = (Path(settings.storage_dir) / "projects").resolve()
+    sealed, failed = 0, 0
+    for p in db.query(Project).filter(Project.data_deleted_at.is_(None)).all():
+        if is_sealed(p):
+            continue
+        root = project_dir(p.id)
+        try:
+            inside = root.exists() and str(root.resolve()).startswith(str(storage_root) + os.sep)
+        except OSError:
+            inside = False
+        if not inside:
+            continue
+        try:
+            seal(p, root)
+            db.commit()
+            sealed += 1
+        except Exception:  # noqa: BLE001 - one bad project must not stop the server
+            db.rollback()
+            failed += 1
+    leftovers = 0
+    work = Path(settings.storage_dir) / "work"
+    if shred_work and work.exists():
+        for d in work.iterdir():
+            if d.is_dir():
+                shred_tree(d)
+                leftovers += 1
+    return {"sealed": sealed, "failed": failed, "work_folders_shredded": leftovers}

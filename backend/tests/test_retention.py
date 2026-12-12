@@ -269,3 +269,30 @@ def test_outbox_has_no_customer_code(client, company):
     outbox = Path(get_settings().storage_dir).parent / "outbox"
     hits = [f.name for f in outbox.rglob("*") if f.is_file() and MARKER.encode() in f.read_bytes()]
     assert hits == [], hits
+
+
+def test_startup_seals_legacy_plain_sources(tmp_path):
+    """Code stored before the vault existed is encrypted at start-up and the plain copy removed."""
+    from app.database import SessionLocal
+    from app.models import Project, User
+    from app.services.storage import project_dir
+    from app.services.vault import is_sealed, seal_legacy_sources, source_workspace
+
+    db = SessionLocal()
+    try:
+        owner = db.query(User).first()
+        p = Project(owner_id=owner.id, name="legacy-plain", framework="python")
+        db.add(p)
+        db.commit()
+        root = project_dir(p.id)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "secret.py").write_text("TOKEN = 'LEGACY-MARKER-123'\n")
+        r = seal_legacy_sources(db, shred_work=False)
+        db.refresh(p)
+        assert r["sealed"] >= 1
+        assert is_sealed(p)
+        assert not root.exists()
+        with source_workspace(p) as w:
+            assert "LEGACY-MARKER-123" in (w / "secret.py").read_text()
+    finally:
+        db.close()
