@@ -171,7 +171,34 @@ class Twin:
         args += specs
         env = {k: v for k, v in self.synthetic_env.items() if k != "FD_TWIN"}  # pip needs real network
         env["FD_TWIN"] = "0"
-        return self.runner.run(self.workspace, args, env, max(settings.twin_timeout_seconds, 240), network=True)
+        # Package cache: public packages only, saved right after pip finishes and before any customer code runs,
+        # so the next twin with the same requirements copies them instead of downloading again (~1 minute saved).
+        import hashlib
+        import time as _time
+
+        key = hashlib.sha256(json.dumps([sorted(specs), no_deps, settings.twin_image, self.runner.name]).encode()).hexdigest()[:24]
+        cache = Path(settings.storage_dir) / "depcache" / key
+        if (cache / ".complete").exists():
+            t0 = _time.monotonic()
+            shutil.rmtree(deps, ignore_errors=True)
+            shutil.copytree(cache, deps, ignore=shutil.ignore_patterns(".complete"))
+            _make_writable(deps)
+            return RunResult(exit_code=0, stdout=f"Installed from the package cache ({key}).",
+                             duration=_time.monotonic() - t0)
+        res = self.runner.run(self.workspace, args, env, max(settings.twin_timeout_seconds, 240), network=True)
+        if res.exit_code == 0:
+            try:
+                tmp = cache.with_name(key + f".tmp{uuid.uuid4().hex[:6]}")
+                shutil.copytree(deps, tmp)
+                (tmp / ".complete").write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+                if not cache.exists():
+                    tmp.rename(cache)
+                else:
+                    shutil.rmtree(tmp, ignore_errors=True)
+                _prune_depcache(cache.parent)
+            except OSError:
+                pass
+        return res
 
     def mock_calls(self) -> list[dict]:
         p = self.workspace / "mock_calls.jsonl"
@@ -204,6 +231,13 @@ class Twin:
         }
         record["signature"] = sign_record(record)
         return record
+
+
+def _prune_depcache(root: Path, keep: int = 20) -> None:
+    entries = sorted((p for p in root.iterdir() if p.is_dir() and (p / ".complete").exists()),
+                     key=lambda p: p.stat().st_mtime, reverse=True)
+    for old in entries[keep:]:
+        shutil.rmtree(old, ignore_errors=True)
 
 
 def _make_writable(p: Path) -> None:

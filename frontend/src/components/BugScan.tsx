@@ -17,7 +17,7 @@ export interface BugFinding {
 interface BugScanOut {
   id: number; status: "running" | "done" | "failed"; error: string; created_at: string; finished_at: string | null;
   findings: BugFinding[];
-  summary: { counts?: Record<string, number>; total?: number; fixable?: number; files?: number; tools?: string[]; notes?: string[]; seconds?: number;
+  summary: { phase?: string; counts?: Record<string, number>; total?: number; fixable?: number; files?: number; tools?: string[]; notes?: string[]; seconds?: number;
     runtime?: { runner: string | null; tests: { total: number; passed: number; failed: number; errors: number } | null; probe: { apps: { module: string; attr: string; kind: string }[]; requests: number } | null } };
 }
 
@@ -69,7 +69,12 @@ export function BugScanCard({ projectId, hasSource }: { projectId: number; hasSo
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {!s && <p className="text-muted-foreground">{tx("No bug scan yet.")}</p>}
-        {running && <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{tx("Scanning: code analysis, tests and runtime checks (usually 1–3 minutes)…")}</p>}
+        {running && (
+          <div className="space-y-1">
+            <p className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{s?.summary?.phase ? tx(s.summary.phase) : tx("Scanning: code analysis, tests and runtime checks (usually 1–3 minutes)…")}</p>
+            <p className="text-xs text-muted-foreground">{tx("The first scan of a project installs its packages in the sealed test copy; later scans reuse them and are about a minute faster.")}</p>
+          </div>
+        )}
         {s?.status === "failed" && <p className="text-rose-500">{tx("The scan failed:")} {s.error}</p>}
         {s?.status === "done" && (
           <>
