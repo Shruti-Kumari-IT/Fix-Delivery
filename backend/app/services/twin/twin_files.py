@@ -280,76 +280,115 @@ if pytest is not None:
 # start instead of one per candidate). For each candidate it swaps the file in, runs the reproduction test,
 # runs the regression suite only if the reproduction passes, and always restores the original file.
 FD_SEARCH = r'''
-import json, os, subprocess, sys, time
+import json, os, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 ROOT = Path(os.environ.get("FD_TWIN_DIR") or os.getcwd()).resolve()
 ARGS = ["-p", "no:cacheprovider", "-q", "--no-header", "-rA"]
-
-
-def _write(rel, text):
-    p = ROOT / rel
-    tmp = p.with_name(p.name + ".fdtmp")
-    tmp.write_text(text, encoding="utf-8")
-    try:
-        os.chmod(tmp, 0o666)
-    except OSError:
-        pass
-    os.replace(tmp, p)
-
-
-def _pytest(targets, report, timeout):
-    t0 = time.monotonic()
-    try:
-        r = subprocess.run([sys.executable, "-m", "pytest", *targets, *ARGS, "--junitxml=" + report], cwd=str(ROOT),
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
-        return {"exit_code": r.returncode, "stdout": r.stdout.decode("utf-8", "replace")[-4000:],
-                "duration": round(time.monotonic() - t0, 2), "timed_out": False, "report": report}
-    except subprocess.TimeoutExpired:
-        return {"exit_code": -9, "stdout": "timed out", "duration": round(time.monotonic() - t0, 2),
-                "timed_out": True, "report": report}
+SKIP = shutil.ignore_patterns(".deps", ".fd_reports", ".twin_tmp", ".twin_home", "__pycache__", ".git")
 
 
 def _local_deps():
-    """Copy installed dependencies to the container's own memory once: importing them from a host folder
-    (Docker Desktop on Windows/macOS) is slow, and every candidate starts a fresh Python process."""
+    # Copy installed dependencies to the container's own memory once: importing them from a host folder
+    # (Docker Desktop on Windows/macOS) is slow, and every candidate starts a fresh Python process.
     deps = ROOT / ".deps"
     target = Path("/tmp/fd-deps")
-    if os.name == "nt" or not deps.is_dir() or not Path("/tmp").is_dir():
-        return
+    if os.name == "nt" or not deps.is_dir() or not Path("/tmp").is_dir() or target.exists():
+        return str(target) if target.exists() else None
     try:
         size = sum(f.stat().st_size for f in deps.rglob("*") if f.is_file())
         if size > 150_000_000:
-            return
-        import shutil
+            return None
         shutil.copytree(deps, target)
-        parts = [p for p in os.environ.get("PYTHONPATH", "").split(os.pathsep) if p and Path(p).resolve() != deps]
-        twin_dir = [p for p in parts if p.endswith("_fd_twin")]
-        rest = [p for p in parts if not p.endswith("_fd_twin")]
-        os.environ["PYTHONPATH"] = os.pathsep.join(twin_dir + [str(target)] + rest)
+        return str(target)
     except Exception:
+        return None
+
+
+def _workspace(i, local_deps):
+    # Each worker tests candidates in its own copy of the project, outside the shared host folder.
+    base = Path("/tmp") if os.name != "nt" and Path("/tmp").is_dir() else ROOT / ".twin_tmp"
+    work = Path(tempfile.mkdtemp(prefix="fd-ws%d-" % i, dir=str(base)))
+    shutil.copytree(ROOT, work / "p", ignore=SKIP)
+    ws = work / "p"
+    (ws / ".fd_reports").mkdir(exist_ok=True)
+    parts = []
+    for p in os.environ.get("PYTHONPATH", "").split(os.pathsep):
+        if not p:
+            continue
+        rp = Path(p).resolve()
+        if rp == ROOT:
+            parts.append(str(ws))
+        elif rp == (ROOT / ".deps").resolve() and local_deps:
+            parts.append(local_deps)
+        else:
+            parts.append(p)
+    if str(ws) not in parts:
+        parts.append(str(ws))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(parts))
+    return ws, env
+
+
+def _write(path, text):
+    tmp = path.with_name(path.name + ".fdtmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _pytest(ws, env, targets, report, timeout):
+    t0 = time.monotonic()
+    out = {"report": report, "timed_out": False}
+    try:
+        r = subprocess.run([sys.executable, "-m", "pytest", *targets, *ARGS, "--junitxml=" + str(ws / report)],
+                           cwd=str(ws), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+        out.update(exit_code=r.returncode, stdout=r.stdout.decode("utf-8", "replace")[-4000:])
+    except subprocess.TimeoutExpired:
+        out.update(exit_code=-9, stdout="timed out", timed_out=True)
+    out["duration"] = round(time.monotonic() - t0, 2)
+    try:  # the host reads the JUnit report from the shared folder
+        shutil.copyfile(ws / report, ROOT / report)
+    except OSError:
         pass
+    return out
 
 
 def main():
     spec = json.loads((ROOT / sys.argv[1]).read_text(encoding="utf-8"))
-    _local_deps()
-    out, start = [], time.monotonic()
-    for c in spec["candidates"]:
-        if time.monotonic() - start > spec["budget"]:
-            break
-        original = (ROOT / c["file"]).read_text(encoding="utf-8")
-        entry = {"id": c["id"]}
-        try:
-            _write(c["file"], (ROOT / c["source"]).read_text(encoding="utf-8"))
-            entry["repro"] = _pytest(spec["repro"], ".fd_reports/s%d.xml" % c["id"], spec["timeout"])
-            if entry["repro"]["exit_code"] == 0:
-                reg = spec["regression"] + ["--ignore=" + i for i in spec["ignore"]]
-                entry["regression"] = _pytest(reg, ".fd_reports/s%d-reg.xml" % c["id"], spec["reg_timeout"])
-        finally:
-            _write(c["file"], original)
-        out.append(entry)
-        (ROOT / spec["out"]).write_text(json.dumps(out), encoding="utf-8")
+    local_deps = _local_deps()
+    workers = max(1, min(int(spec.get("workers", 1)), len(spec["candidates"]) or 1))
+    queue = list(spec["candidates"])
+    results = {}
+    lock = threading.Lock()
+    start = time.monotonic()
+
+    def worker(i):
+        ws, env = _workspace(i, local_deps)
+        while True:
+            with lock:
+                if not queue or time.monotonic() - start > spec["budget"]:
+                    return
+                c = queue.pop(0)
+            target = ws / c["file"]
+            original = target.read_text(encoding="utf-8")
+            entry = {"id": c["id"]}
+            try:
+                _write(target, (ROOT / c["source"]).read_text(encoding="utf-8"))
+                entry["repro"] = _pytest(ws, env, spec["repro"], ".fd_reports/s%d.xml" % c["id"], spec["timeout"])
+                if entry["repro"]["exit_code"] == 0:
+                    reg = spec["regression"] + ["--ignore=" + x for x in spec["ignore"]]
+                    entry["regression"] = _pytest(ws, env, reg, ".fd_reports/s%d-reg.xml" % c["id"], spec["reg_timeout"])
+            finally:
+                _write(target, original)
+            with lock:
+                results[c["id"]] = entry
+                ordered = [results[x["id"]] for x in spec["candidates"] if x["id"] in results]
+                (ROOT / spec["out"]).write_text(json.dumps(ordered), encoding="utf-8")
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
 
 
 main()

@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     twin_runner: str = "auto"  # auto | docker | local
     twin_image: str = "fixdelivery-twin:latest"
     twin_cpu_limit: str = "1.0"
+    search_workers: int = 2  # candidate fixes tested in parallel inside one twin (each gets its own project copy)
     twin_memory_limit: str = "512m"
     twin_pids_limit: int = 256
     twin_timeout_seconds: int = 180

@@ -132,13 +132,16 @@ class Twin:
             items.append({"id": cid, "file": rel, "source": src.relative_to(self.workspace).as_posix()})
         out_rel = f".fd_reports/search-{tag}.json"
         spec_rel = f".fd_reports/search-{tag}-spec.json"
+        workers = max(1, int(settings.search_workers))
         (self.workspace / spec_rel).write_text(json.dumps({
             "candidates": items, "repro": repro, "regression": regression, "ignore": ignore, "timeout": timeout,
-            "reg_timeout": reg_timeout, "budget": budget, "out": out_rel}), encoding="utf-8")
+            "reg_timeout": reg_timeout, "budget": budget, "out": out_rel, "workers": workers}), encoding="utf-8")
         total = budget + timeout + reg_timeout + 30
         args = ["{python}", "_fd_twin/fd_search.py", spec_rel]
         if isinstance(self.runner, DockerRunner):
-            self.runner.run(self.workspace, args, self.synthetic_env, total, tmp_size="256m")
+            self.runner.run(self.workspace, args, self.synthetic_env, total, tmp_size="384m",
+                            cpus=str(max(float(settings.twin_cpu_limit), float(workers))),
+                            memory=f"{256 + 256 * workers}m")
         else:
             self.runner.run(self.workspace, args, self.synthetic_env, total)
         results: list[dict] = []

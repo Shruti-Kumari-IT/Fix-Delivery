@@ -117,7 +117,11 @@ def _static_analysis(changes) -> dict:
                 p = work / side / ch.path
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(getattr(ch, side), encoding="utf-8")
-        scans = {side: scan_project(work / side, run_external_tools=True) for side in ("before", "after")}
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=2) as pool:  # before and after are scanned at the same time
+            futures = {side: pool.submit(scan_project, work / side, True) for side in ("before", "after")}
+            scans = {side: f.result() for side, f in futures.items()}
         key = lambda f: (f["file"], f.get("rule", ""), f.get("title", ""))  # noqa: E731
         before = Counter(key(f) for f in scans["before"]["findings"])
         after = Counter(key(f) for f in scans["after"]["findings"])

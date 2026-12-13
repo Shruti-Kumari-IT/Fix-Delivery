@@ -25,22 +25,35 @@ export function useApi<T>(url: string | null, opts: { poll?: number | ((data: T 
     }
   }, [url]);
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let stopped = false;
-    const tick = async (first: boolean) => {
-      await load(!first);
-      if (stopped) return;
-      const p = pollRef.current;
-      const interval = typeof p === "function" ? p(dataRef.current) : p;
-      if (interval) timer = setTimeout(() => void tick(false), interval);
-    };
-    void tick(true);
-    return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-    };
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const aliveRef = useRef(true);
+
+  /** Schedule the next poll if the poll rule asks for one and none is pending. */
+  const arm = useCallback(() => {
+    if (!aliveRef.current || timerRef.current) return;
+    const p = pollRef.current;
+    const interval = typeof p === "function" ? p(dataRef.current) : p;
+    if (interval) {
+      timerRef.current = setTimeout(async () => {
+        timerRef.current = undefined;
+        await load(true);
+        arm();
+      }, interval);
+    }
   }, [load]);
 
-  return { data, error, loading, reload: () => load(true), setData };
+  useEffect(() => {
+    aliveRef.current = true;
+    void load(false).then(arm);
+    return () => {
+      aliveRef.current = false;
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    };
+  }, [load, arm]);
+
+  // a manual reload (for example after starting a scan) can turn polling back on
+  const reload = useCallback(async () => { await load(true); arm(); }, [load, arm]);
+
+  return { data, error, loading, reload, setData };
 }
