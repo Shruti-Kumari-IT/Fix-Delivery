@@ -180,12 +180,23 @@ def own_findings(root: Path, files: list[Path]) -> list[dict]:
                                    and isinstance(m.slice, ast.Constant) and m.slice.value in ("id", "pk", "uuid")}
                     if ids_in_file and not ids_in_file & keys:
                         ident = sorted(ids_in_file)[0]
-                        out.append(_f("FD-CACHE-KEY", "Cache/lookup key does not identify the record", "high",
+                        test = _cache_key_test(rel, n.name, obj, sorted(keys), ident) \
+                            if len(n.args.args) == 1 and not n.name.startswith("__") else ""
+                        f = _f("FD-CACHE-KEY", "Cache/lookup key does not identify the record", "high",
                                       "data-mix-up", rel, n.lineno, _line(src, n.lineno),
                                       f"{n.name}() builds the key from {', '.join(sorted(keys))} but not from "
                                       f"{obj}['{ident}'], so two different records can get the same key and one "
                                       "user can be shown another record's data.",
-                                      f"Include {obj}['{ident}'] in the key.", 0.75))
+                                      f"Include {obj}['{ident}'] in the key.", 0.75)
+                        if test:
+                            f["fixable"] = True
+                            f["repro_test"] = test
+                            f["issue"] = {"title": f"{n.name}() gives two different records the same key",
+                                          "category": "runtime", "severity": "high", "error_log": "",
+                                          "repro_test": test,
+                                          "description": f["message"] + " (found by Bug scan; the failing test was "
+                                                                        "generated automatically)."}
+                        out.append(f)
             # 4. mutable default argument
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 for d in n.args.defaults + [k for k in n.args.kw_defaults if k is not None]:
@@ -228,6 +239,28 @@ def own_findings(root: Path, files: list[Path]) -> list[dict]:
                                       _line(src, n.lineno), "Floating-point results are rarely exactly equal (0.1 + 0.2 != 0.3).",
                                       "Use math.isclose() or compare with a tolerance.", 0.7))
     return out
+
+
+def _sample(key: str, n: int) -> str:
+    k = key.lower()
+    if k.endswith(("_at", "date", "time", "_on")) or k in ("created", "updated", "timestamp", "day"):
+        return repr("2026-12-01T09:00:00")
+    if k == "id" or k.endswith("_id") or k in ("pk", "uuid"):
+        return str(n)
+    return repr(f"{key}-sample")
+
+
+def _cache_key_test(rel: str, func: str, obj: str, keys: list[str], ident: str) -> str:
+    """A pytest test proving the bug: two records equal in every field the key uses, but with different ids."""
+    module = rel[:-3].replace("/", ".")
+    if module.endswith(".__init__"):
+        module = module[: -len(".__init__")]
+    fields = ", ".join(f"{k!r}: {_sample(k, 1)}" for k in keys + [ident])
+    return (f"from {module} import {func}\n\n\n"
+            f"def test_{func.strip('_')}_identifies_the_record():\n"
+            f"    first = {{{fields}}}\n"
+            f"    second = dict(first, {ident}=2)  # a different record with the same other fields\n"
+            f"    assert {func}(first) != {func}(second)\n")
 
 
 def _f(rule, title, severity, category, file, line, code, message, fix_hint, confidence) -> dict:

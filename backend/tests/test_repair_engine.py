@@ -245,3 +245,16 @@ def test_free_whatsapp_alert_uses_callmebot(client, user, monkeypatch):
     assert out["whatsapp"] == "sent"
     assert calls[0][1]["phone"] == "+919876543210" and calls[0][1]["apikey"] == "1234567"
     assert messaging.configured()["whatsapp_free"]
+
+
+def test_bug_scan_cache_key_finding_is_fixed_automatically(client, user):
+    p, s = _scan(client, user, "medireport", "MediReport autofix")
+    f = next(f for f in s["findings"] if f["rule"] == "FD-CACHE-KEY")
+    assert f["fixable"] and "def test_" in f["issue"]["repro_test"]
+    r = client.post("/api/issues", headers=user, data={"project_id": p["id"], "title": f["issue"]["title"],
+                                                      "category": f["issue"]["category"], "repro_test": f["issue"]["repro_test"],
+                                                      "description": f["issue"]["description"]})
+    assert r.status_code in (200, 201), r.text
+    job = wait_for_job(client, user, r.json()["job"]["id"], timeout=600)
+    assert job["status"] == "WAITING_FOR_APPROVAL", job.get("investigation_notes")
+    assert "+    return f\"report:{report['id']}:{day}\"" in "".join(c["diff"] for c in job["code_changes"])
