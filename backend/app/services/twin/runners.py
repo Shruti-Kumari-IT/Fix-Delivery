@@ -157,13 +157,34 @@ class DockerRunner(BaseRunner):
         cmd.append(settings.twin_image)
         cmd += ["python" if a == "{python}" else a for a in args]
         start = time.monotonic()
-        try:
-            proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout + 30, shell=False)
-            return RunResult(proc.returncode, _truncate(proc.stdout.decode("utf-8", errors="replace")), time.monotonic() - start)
-        except subprocess.TimeoutExpired as e:
-            subprocess.run(["docker", "rm", "-f", name], capture_output=True)
-            out = (e.stdout or b"").decode("utf-8", errors="replace")
-            return RunResult(124, _truncate(out + f"\n[Error Twin] container killed after {timeout}s"), time.monotonic() - start, True)
+        # Output goes to a file (not a pipe) and the deadline uses the wall clock too: if the computer sleeps,
+        # or Docker stops answering, the container is removed and the job carries on instead of hanging.
+        import tempfile
+
+        deadline_wall = time.time() + timeout + 30
+        with tempfile.TemporaryFile() as out:
+            proc = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, shell=False)
+            timed_out = False
+            while proc.poll() is None:
+                if time.monotonic() - start > timeout + 30 or time.time() > deadline_wall:
+                    timed_out = True
+                    try:
+                        subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=30)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+                    proc.kill()
+                    try:
+                        proc.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    break
+                time.sleep(0.5)
+            out.seek(0)
+            text = out.read().decode("utf-8", errors="replace")
+        if timed_out:
+            return RunResult(124, _truncate(text + f"\n[Error Twin] container killed after {timeout}s"),
+                             time.monotonic() - start, True)
+        return RunResult(proc.returncode, _truncate(text), time.monotonic() - start)
 
     def destroy(self, twin_id: str) -> None:
         try:

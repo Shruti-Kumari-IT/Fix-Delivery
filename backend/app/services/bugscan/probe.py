@@ -65,8 +65,27 @@ def find_apps(mod):
 VALUES = ["1", "0", "-1", "999999", "abc"]
 
 
+PARAM = re.compile(r"\{[^}/]+\}|<[^>/]+>")
+
+
 def fill(path, value):
-    return re.sub(r"\{[^}/]+\}|<[^>/]+>", value, path)
+    return PARAM.sub(value, path)
+
+
+def urls(path):
+    """Every test value in every parameter, the others set to 1 (so /orders/1/split/0 is tried too)."""
+    n = len(PARAM.findall(path))
+    if not n:
+        return [path]
+    out = []
+    for v in VALUES:
+        out.append(fill(path, v))
+        if n > 1:
+            for i in range(n):
+                k = iter(range(n))
+                out.append(PARAM.sub(lambda m: v if next(k) == i else "1", path))
+    seen = set()
+    return [u for u in out if not (u in seen or seen.add(u))]
 
 
 def record_crash(kind, method, path, mod_name, attr, exc=None, status=None, body="", template=""):
@@ -98,10 +117,9 @@ def probe_fastapi(app, mod_name, attr):
         for m in methods:
             if m in ("HEAD", "OPTIONS"):
                 continue
-            for v in (VALUES if "{" in path else [None]):
+            for url in urls(path):
                 if time.monotonic() - START > BUDGET or OUT["requests"] > 400:
                     return
-                url = fill(path, v) if v is not None else path
                 OUT["requests"] += 1
                 try:
                     kw = {"json": {}} if m in ("POST", "PUT", "PATCH") else {}
@@ -119,10 +137,9 @@ def probe_flask(app, mod_name, attr):
         if rule.endpoint == "static":
             continue
         for m in sorted((rule.methods or set()) - {"HEAD", "OPTIONS"}):
-            for v in (VALUES if "<" in rule.rule else [None]):
+            for url in urls(rule.rule):
                 if time.monotonic() - START > BUDGET or OUT["requests"] > 400:
                     return
-                url = fill(rule.rule, v) if v is not None else rule.rule
                 OUT["requests"] += 1
                 try:
                     kw = {"json": {}} if m in ("POST", "PUT", "PATCH") else {}
