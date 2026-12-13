@@ -23,8 +23,8 @@ from ..ai.base import Edit
 from ..twin.engine import PytestRun, Twin
 from .operators import Candidate, candidates_for_file
 
-MAX_CANDIDATES = 150
-MAX_SECONDS = 480
+MAX_CANDIDATES = 300
+MAX_SECONDS = 720
 MAX_FILES = 8
 MAX_PLAUSIBLE = 6
 BATCH = 15
@@ -39,10 +39,15 @@ class SearchResult:
     stopped: str = ""                       # why the search ended without a fix
     log: list[dict] = field(default_factory=list)
     alternatives: list[dict] = field(default_factory=list)  # other plausible patches, ranked lower
+    confidence: str = ""                    # "high" | "low"
+    confidence_reasons: list[str] = field(default_factory=list)
+    site_probes: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         d = {"tried": self.tried, "generated": self.generated, "seconds": round(self.seconds, 1),
-             "stopped": self.stopped, "attempts": self.log[:80], "alternatives": self.alternatives[:5]}
+             "stopped": self.stopped, "attempts": self.log[:80], "alternatives": self.alternatives[:5],
+             "confidence": self.confidence, "confidence_reasons": self.confidence_reasons,
+             "site_probes": self.site_probes}
         if self.found:
             c = self.found
             d["fix"] = {"file": c.file, "line": c.line, "function": c.function, "pattern": c.pattern,
@@ -208,6 +213,8 @@ def search_repair(twin: Twin, ranked_lines: list[dict], repro_targets: list[str]
                            "without breaking an existing test")
     if plausible:
         _rank_plausible(twin, plausible, reg_targets, ignore, originals, issue_text, res)
+        _assess_confidence(twin, res, repro_targets, reg_targets, ignore, must_pass, per_run_timeout, reg_timeout,
+                           max(60, int(max_seconds - (time.monotonic() - t0))))
     res.seconds = time.monotonic() - t0
     return res
 
@@ -246,6 +253,76 @@ def _rank_plausible(twin: Twin, plausible: list, reg_targets, ignore, originals,
     res.found = scored[0][1]
     scored[0][2]["chosen"] = True
     res.alternatives = [dict(e) for _, _, e in scored[1:]]
+
+
+PROBE_PATTERNS = {"comparison", "off_by_one", "arithmetic", "boolean", "wrong_key", "constant", "negation"}  # type-preserving
+MAX_PROBES = 16
+# replacement patterns with many possible values: a passing test is weak evidence for them
+GENERIC_PATTERNS = {"wrong_variable", "return_value", "missing_statement", "swap_args"}
+
+
+def _function_lines(source: str, function: str, line: int) -> list[int]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return [line]
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == function \
+                and n.lineno <= line <= (n.end_lineno or n.lineno):
+            return list(range(n.body[0].lineno, (n.end_lineno or n.lineno) + 1))
+    return [line]
+
+
+def _assess_confidence(twin: Twin, res: SearchResult, repro_targets, reg_targets, ignore, must_pass: set,
+                       timeout: int, reg_timeout: int, budget: int) -> None:
+    """Decide whether the tests really pin down the chosen fix (mutation analysis of the fix site).
+
+    The chosen patch is mutated again at the same line. If one of those extra changes ALSO passes every test,
+    the tests cannot tell the right code from the wrong code at that line, so the fix is only a suggestion.
+    The same holds when other plausible fixes exist at a different place. Only fixes that survive this check
+    are delivered as verified; the rest go to a developer as a suggested fix with the evidence.
+    """
+    c = res.found
+    reasons = []
+    if c.pattern in GENERIC_PATTERNS:
+        reasons.append(f"'{c.info.title}' is a generic change that tests often accept by accident")
+    other_sites = {(a["file"], a["line"]) for a in res.alternatives} - {(c.file, c.line)}
+    if other_sites:
+        reasons.append(f"{len(other_sites)} other place(s) in the code can also be changed to pass all tests")
+    # Mutation analysis of the fixed function: if large changes elsewhere in the same function also pass
+    # every test, the tests do not check this code closely enough to confirm any fix in it.
+    fn_lines = _function_lines(c.new_source, c.function, c.line)
+    probes = [p for p in candidates_for_file(c.file, c.new_source, {n: 1.0 for n in fn_lines})
+              if p.pattern in PROBE_PATTERNS and not same_program(p.new_source, twin.workspace / c.file)
+              and not (p.pattern == "off_by_one" and p.line != c.line)]
+    probes.sort(key=lambda p: (p.line != c.line, p.info.cost, p.extra_cost, p.line))
+    probes = probes[:MAX_PROBES]
+    survivors = []
+    if probes:
+        ids = {i + 1: p for i, p in enumerate(probes)}
+        rows = twin.run_batch([(i, p.file, p.new_source) for i, p in ids.items()], repro_targets, reg_targets,
+                              ignore, timeout, reg_timeout, budget)
+        for row in rows:
+            run, reg = row["repro"], row["regression"]
+            if run and run.executed and run.outcome == "passed" and reg and reg.executed and \
+                    not (must_pass - _passing(reg)):
+                p = ids[row["id"]]
+                survivors.append(f"`{p.before}` -> `{p.after}`")
+        res.site_probes = {"tested": len(rows), "also_pass": survivors[:5]}
+        if survivors:
+            reasons.append(f"{len(survivors)} of {len(rows)} other deliberate changes in {c.function}() also pass "
+                           "every test, so the tests do not check this code closely enough to confirm a fix")
+    else:
+        res.site_probes = {"tested": 0, "also_pass": []}
+    res.confidence = "low" if reasons else "high"
+    res.confidence_reasons = reasons
+
+
+def same_program(text: str, path: Path) -> bool:
+    try:
+        return ast.dump(ast.parse(text)) == ast.dump(ast.parse(path.read_text(encoding="utf-8")))
+    except (SyntaxError, OSError):
+        return False
 
 
 def edits_from_texts(rel: str, before: str, after: str) -> list[Edit]:

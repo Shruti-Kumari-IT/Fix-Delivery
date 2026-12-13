@@ -18,15 +18,31 @@ MEDI_TEST = '''
 from datetime import datetime
 
 
-def test_second_report_same_day_is_not_the_first(client, conn):
+def _patient_with_two_reports(conn):
     from app import db
     pid = db.add_patient(conn, "Asha Verma", "9000000001")
-    r1 = db.add_report(conn, pid, "Blood Sugar", "96 mg/dL", datetime(2026, 12, 1, 9, 0))
-    r2 = db.add_report(conn, pid, "Thyroid (TSH)", "2.1 mIU/L", datetime(2026, 12, 1, 9, 0))
+    when = datetime(2026, 12, 1, 9, 0)
+    r1 = db.add_report(conn, pid, "Blood Sugar", "96 mg/dL", when)
+    r2 = db.add_report(conn, pid, "Blood Sugar", "96 mg/dL", when)  # repeat test the same morning
+    return pid, r1, r2
+
+
+def test_each_report_downloads_its_own_document(client, conn):
+    pid, r1, r2 = _patient_with_two_reports(conn)
     h = {"x-patient-id": str(pid)}
     assert f"#{r1}" in client.get(f"/reports/{r1}/download", headers=h).text
-    second = client.get(f"/reports/{r2}/download", headers=h).text
-    assert f"#{r2}" in second and "2.1 mIU/L" in second
+    assert f"#{r2}" in client.get(f"/reports/{r2}/download", headers=h).text
+
+
+def test_repeat_download_is_served_from_cache(client, conn, monkeypatch):
+    from app import cache
+    pid, r1, _ = _patient_with_two_reports(conn)
+    h = {"x-patient-id": str(pid)}
+    first = client.get(f"/reports/{r1}/download", headers=h).text
+    rebuilt = []
+    monkeypatch.setattr(cache, "put", lambda key, value: rebuilt.append(key))
+    assert client.get(f"/reports/{r1}/download", headers=h).text == first
+    assert rebuilt == []  # the second download did not rebuild the document
 '''
 
 CITY_TEST = '''

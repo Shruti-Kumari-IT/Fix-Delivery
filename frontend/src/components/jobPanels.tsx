@@ -376,6 +376,13 @@ export function RepairSearchCard({ job }: { job: JobDetail }) {
         ) : (
           <p className="text-muted-foreground">{s.stopped}</p>
         )}
+        {s.fix && s.confidence && (
+          <div className={cn("rounded-lg border p-3 text-xs", s.confidence === "high" ? "border-emerald-500/25" : "border-amber-500/40 bg-amber-500/5")}>
+            <p className="font-medium">{s.confidence === "high" ? tx("Confidence: high (the tests pin this fix down)") : tx("Confidence: low (suggested fix, not delivered)")}</p>
+            {s.site_probes && <p className="mt-1 text-muted-foreground">{tx("Fix-site check:")} {s.site_probes.tested} {tx("other changes on the same line were tested;")} {s.site_probes.also_pass.length} {tx("also passed")}.</p>}
+            {s.confidence_reasons?.map((r, i) => <p key={i} className="mt-1 text-amber-600 dark:text-amber-300">• {r}</p>)}
+          </div>
+        )}
         {s.alternatives?.length > 0 && (
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx("Other fixes that also passed (ranked lower)")}</p>

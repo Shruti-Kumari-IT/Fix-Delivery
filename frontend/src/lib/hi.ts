@@ -255,7 +255,11 @@ export const HI: Record<string, string> = {
   "free built-in engine needs one": "मुफ़्त बिल्ट-इन इंजन को एक चाहिए", "Insert template": "टेम्पलेट डालें",
   "A pytest test that fails today because of this bug and should pass once it is fixed. The free built-in engine (no AI cost) uses it as proof of the bug; if your own test suite already has a failing test, you can leave this empty.":
     "एक pytest टेस्ट जो आज इस बग की वजह से फ़ेल होता है और बग ठीक होने पर पास होना चाहिए। मुफ़्त बिल्ट-इन इंजन (कोई AI खर्च नहीं) इसे बग के सबूत की तरह इस्तेमाल करता है; अगर आपके टेस्ट में पहले से कोई फ़ेल होने वाला टेस्ट है तो इसे खाली छोड़ सकते हैं।",
-  "Built-in repair engine": "बिल्ट-इन रिपेयर इंजन", "No AI · ₹0": "AI नहीं · ₹0", "tested": "टेस्ट किए",
+  "Built-in repair engine": "बिल्ट-इन रिपेयर इंजन",
+  "Confidence: high (the tests pin this fix down)": "भरोसा: ऊँचा (टेस्ट इस फ़िक्स को पक्का करते हैं)",
+  "Confidence: low (suggested fix, not delivered)": "भरोसा: कम (सुझाया गया फ़िक्स, डिलीवर नहीं किया)",
+  "Fix-site check:": "फ़िक्स-स्थान जाँच:", "other changes on the same line were tested;": "उसी लाइन पर अन्य बदलाव टेस्ट किए गए;",
+  "also passed": "भी पास हुए", "No AI · ₹0": "AI नहीं · ₹0", "tested": "टेस्ट किए",
   "Known fix patterns were tried on the isolated bug region inside the Error Twin, most likely first. A candidate counts only if the failing test passes and every existing test still passes; among those, the one that changes the passing tests' behaviour least is chosen.":
     "अलग किए गए बग क्षेत्र पर जाने-पहचाने फ़िक्स पैटर्न Error Twin के अंदर आज़माए गए, सबसे संभावित पहले। कोई फ़िक्स तभी माना जाता है जब फ़ेल टेस्ट पास हो जाए और पहले के सभी टेस्ट पास रहें; उनमें से वह चुना जाता है जो पास होने वाले टेस्ट का व्यवहार सबसे कम बदलता है।",
   "Other fixes that also passed (ranked lower)": "अन्य फ़िक्स जो पास हुए (कम रैंक)", "Candidates tested": "आज़माए गए फ़िक्स",

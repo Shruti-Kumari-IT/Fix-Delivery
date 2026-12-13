@@ -139,6 +139,7 @@ export interface SearchAttempt {
 export interface RepairSearch {
   tried: number; generated: number; seconds: number; stopped: string; attempts: SearchAttempt[];
   alternatives: SearchAttempt[];
+  confidence?: "high" | "low" | ""; confidence_reasons?: string[]; site_probes?: { tested: number; also_pass: string[] };
   fix?: { file: string; line: number; function: string; pattern: string; pattern_title: string; before: string; after: string; suspiciousness: number };
 }
 export interface QualityReport {

@@ -105,8 +105,8 @@ def seed_faults(root: Path, rng: random.Random) -> list[dict]:
         if not lines:
             continue
         for c in candidates_for_file(rel, text, {n: 1.0 for n in lines}):
-            if c.pattern in ("wrong_variable", "swap_args"):
-                continue  # mostly produce crashes, not realistic hidden bugs
+            if c.pattern in ("wrong_variable", "swap_args", "missing_statement", "return_value"):
+                continue  # crash-prone, or seeded separately below as faults with no direct fix pattern
             faults.append({"kind": c.info.title, "file": rel, "line": c.line, "source": c.new_source,
                            "fault": f"{c.after} (was {c.before})"})
         for f in other_faults(rel, text, lines):
@@ -123,9 +123,20 @@ def seed_faults(root: Path, rng: random.Random) -> list[dict]:
     return picked
 
 
+class _DropPass(ast.NodeTransformer):
+    def generic_visit(self, node):
+        super().generic_visit(node)
+        for field in ("body", "orelse", "finalbody"):
+            body = getattr(node, field, None)
+            if isinstance(body, list) and len(body) > 1:
+                setattr(node, field, [s for s in body if not isinstance(s, ast.Pass)] or body[:1])
+        return node
+
+
 def same_code(a: str, b: str) -> bool:
+    """Same program (formatting and redundant `pass` statements ignored)."""
     try:
-        return ast.dump(ast.parse(a)) == ast.dump(ast.parse(b))
+        return ast.dump(_DropPass().visit(ast.parse(a))) == ast.dump(_DropPass().visit(ast.parse(b)))
     except SyntaxError:
         return False
 
@@ -175,6 +186,14 @@ def run_one(project: str, root: Path, fault: dict) -> dict:
     if sr.found:
         exact = same_code(sr.found.new_source, original)
         row["patch"] = f"{sr.found.before} -> {sr.found.after}"
+        row["chosen"] = {"pattern": sr.found.pattern, "tier": sr.found.tier, "line": sr.found.line,
+                         "file": sr.found.file, "score": round(sr.found.score, 3)}
+        row["alternatives"] = [{k: a.get(k) for k in ("file", "line", "pattern", "before", "after",
+                                                      "behaviour_change", "size_delta")} for a in sr.alternatives]
+        row["chosen_entry"] = next((e for e in sr.log if e.get("chosen")), None)
+        row["confidence"] = sr.confidence
+        row["confidence_reasons"] = sr.confidence_reasons
+        row["top_score"] = max((r["score"] for r in ranked), default=0)
         row["status"] = "fixed (exact)" if exact else "fixed (different code, tests pass)"
     else:
         row["status"] = "no verified fix"

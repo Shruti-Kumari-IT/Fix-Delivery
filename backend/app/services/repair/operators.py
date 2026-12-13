@@ -60,6 +60,11 @@ PATTERNS: dict[str, Pattern] = {p.key: p for p in [
             "Two arguments were passed to a function in the wrong order."),
     Pattern("wrong_variable", "Wrong variable used", "Assignment", "", "", 6,
             "The code used a different variable from the one the logic needs."),
+    Pattern("return_value", "Wrong value returned", "Assignment", "", "", 5,
+            "The function returned the wrong value, so its callers received a result they did not expect."),
+    Pattern("missing_statement", "Missing statement", "Algorithm", "", "", 7,
+            "A step the logic needs was missing. The engine reuses a statement written elsewhere in the same "
+            "code (most fixes reuse code the project already contains)."),
 ]}
 
 
@@ -234,6 +239,9 @@ class _Maker:
                 self.wrong_variable(node)
             if isinstance(node, (ast.If, ast.While, ast.IfExp)) and not isinstance(node.test, ast.UnaryOp):
                 self.add_not(node)
+            if isinstance(node, ast.Return):
+                self.return_value(node)
+        self.missing_statements()
         return self.out
 
     def comparison(self, n: ast.Compare) -> None:
@@ -453,6 +461,67 @@ class _Maker:
         a, b = self.src.span(n)
         for i, x in enumerate(alts):
             self.add(n, "wrong_variable", self.src.replace(a, b, x), n.id, x, extra=i)
+
+    def return_value(self, n: ast.Return) -> None:
+        fn = self.func_of(n)
+        if fn is None:
+            return
+        cur = self.src.seg(n.value) if n.value is not None else "None"
+        options: list[str] = []
+        for m in ast.walk(fn):
+            if isinstance(m, ast.Return) and m is not n and m.value is not None:
+                options.append(self.src.seg(m.value))
+        for a in fn.args.posonlyargs + fn.args.args + fn.args.kwonlyargs:
+            options.append(a.arg)
+        for m in ast.walk(fn):
+            if isinstance(m, ast.Name) and isinstance(m.ctx, ast.Store):
+                options.append(m.id)
+        seen = set()
+        options = [o for o in options if o not in ("self", "cls", cur) and "\n" not in o
+                   and not (o in seen or seen.add(o))][:6]
+        a, b = self.src.span(n)
+        for i, o in enumerate(options):
+            new = f"return {o}"
+            self.add(n, "return_value", self.src.replace(a, b, new), self.src.seg(n), new, extra=i)
+
+    def missing_statements(self) -> None:
+        """Insert a statement that exists elsewhere in the same code next to a top suspicious line."""
+        stmts: list[ast.stmt] = [s for s in ast.walk(self.tree) if isinstance(s, ast.stmt)]
+        donors_all = []
+        for s in stmts:
+            if s.lineno != s.end_lineno:
+                continue
+            if isinstance(s, ast.AugAssign) or (isinstance(s, ast.Expr) and isinstance(s.value, ast.Call)) or \
+                    (isinstance(s, ast.Assign) and len(s.targets) == 1):
+                donors_all.append(s)
+        targets = sorted((s for s in stmts if s.lineno in self.scores and s.lineno == s.end_lineno
+                          and self.func_of(s) is not None
+                          and not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))),
+                         key=lambda s: -self.scores.get(s.lineno, 0))[:6]
+        for t in targets:
+            fn = self.func_of(t)
+            same_fn = [d for d in donors_all if self.func_of(d) is fn]
+            others = [d for d in donors_all if self.func_of(d) is not fn]
+            seen: set[str] = set()
+            line_text = self.src.lines[t.lineno - 1]
+            indent = line_text[:len(line_text) - len(line_text.lstrip())]
+            neighbours = {self.src.lines[k].strip() for k in range(max(0, t.lineno - 2), min(len(self.src.lines), t.lineno + 1))}
+            count = 0
+            for d in same_fn + others:
+                code = self.src.seg(d).strip()
+                if code in seen or code in neighbours:
+                    continue
+                seen.add(code)
+                count += 1
+                if count > 8:
+                    break
+                at = self.src.starts[t.lineno - 1]
+                new = self.src.text[:at] + indent + code + "\n" + self.src.text[at:]
+                self.add(t, "missing_statement", new, "(nothing)", code, extra=count)
+                if not isinstance(t, (ast.Return, ast.Raise, ast.Continue, ast.Break)):
+                    after = self.src.starts[t.lineno]
+                    new2 = self.src.text[:after] + indent + code + "\n" + self.src.text[after:]
+                    self.add(t, "missing_statement", new2, "(nothing)", code, extra=count + 1)
 
     def _preview(self, node: ast.AST, new_text: str) -> str:
         """The changed fragment of `node` in the new text (for display)."""

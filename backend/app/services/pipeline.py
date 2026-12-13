@@ -497,6 +497,26 @@ def _search_fix(db: Session, job: RepairJob, twin: Twin, ctx, repro_targets, reg
             "be enabled for this job.")
         return None, info
     c = sr.found
+    if sr.confidence == "low":
+        import difflib as _dl
+        original = (twin.workspace / c.file).read_text(encoding="utf-8")
+        diff = "".join(_dl.unified_diff(original.splitlines(True), c.new_source.splitlines(True),
+                                        f"a/{c.file}", f"b/{c.file}"))
+        analysis_row.root_cause = (f"Most likely: {c.info.title.lower()} at {c.file}:{c.line} in {c.function}(): "
+                                   f"`{c.before}` -> `{c.after}` (not confirmed).")
+        db.commit()
+        add_event(db, job, f"Suggested fix found but NOT delivered: the tests cannot confirm it is the right one "
+                           f"({'; '.join(sr.confidence_reasons)}).", level="warning", stage="SEARCHING",
+                  details={"suggested_patch": diff})
+        _needs_investigation(
+            db, job,
+            f"The engine found a change that passes every test, but it is not delivered because the tests cannot "
+            f"confirm it is the right fix: {'; '.join(sr.confidence_reasons)}.\n\nSuggested fix "
+            f"({c.info.title}, {c.file}:{c.line}):\n{diff}",
+            "Add one more assertion to the failing test that checks the behaviour at this place (for example the "
+            "exact value expected), then submit again: with a stronger test the engine can verify and deliver the "
+            "fix. Or a developer can apply the suggested fix after review.")
+        return None, info
     original = (twin.workspace / c.file).read_text(encoding="utf-8")
     edits = edits_from_texts(c.file, original, c.new_source)
     pat = c.info
