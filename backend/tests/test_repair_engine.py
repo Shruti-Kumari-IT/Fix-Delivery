@@ -258,3 +258,15 @@ def test_bug_scan_cache_key_finding_is_fixed_automatically(client, user):
     job = wait_for_job(client, user, r.json()["job"]["id"], timeout=600)
     assert job["status"] == "WAITING_FOR_APPROVAL", job.get("investigation_notes")
     assert "+    return f\"report:{report['id']}:{day}\"" in "".join(c["diff"] for c in job["code_changes"])
+
+
+def test_bug_scan_then_fix_everything_librarydesk(client, user):
+    p, s = _scan(client, user, "librarydesk", "LibraryDesk")
+    fixable = [f for f in s["findings"] if f["fixable"]]
+    assert {f["rule"] for f in fixable} == {"TEST-FAIL", "API-CRASH"}
+    for f in fixable:
+        r = client.post("/api/issues", headers=user, data={"project_id": p["id"], "title": f["issue"]["title"][:200],
+                                                          "category": f["issue"]["category"],
+                                                          "repro_test": f["issue"]["repro_test"]})
+        job = wait_for_job(client, user, r.json()["job"]["id"], timeout=600)
+        assert job["status"] == "WAITING_FOR_APPROVAL", job.get("investigation_notes")

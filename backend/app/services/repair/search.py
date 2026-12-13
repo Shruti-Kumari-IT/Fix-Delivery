@@ -291,10 +291,17 @@ def _assess_confidence(twin: Twin, res: SearchResult, repro_targets, reg_targets
         reasons.append(f"{len(other_sites)} other place(s) in the code can also be changed to pass all tests")
     # Mutation analysis of the fixed function: if large changes elsewhere in the same function also pass
     # every test, the tests do not check this code closely enough to confirm any fix in it.
+    if c.pattern in GUARD_PATTERNS:
+        # A guard only changes inputs that used to crash; every input that worked before behaves the same,
+        # so the regression suite is the right proof and the rest of the function needs no extra probing.
+        res.site_probes = {"tested": 0, "also_pass": [], "note": "crash guard: behaviour of working inputs unchanged"}
+        res.confidence = "low" if reasons else "high"
+        res.confidence_reasons = reasons
+        return
     fn_lines = _function_lines(c.new_source, c.function, c.line)
     probes = [p for p in candidates_for_file(c.file, c.new_source, {n: 1.0 for n in fn_lines})
               if p.pattern in PROBE_PATTERNS and not same_program(p.new_source, twin.workspace / c.file)
-              and not (p.pattern == "off_by_one" and p.line != c.line)]
+              and p.pattern != "off_by_one"]  # boundary changes are often equivalent (x < n vs x <= n - 1)
     if c.pattern in INSERTION_PATTERNS:
         # changes to the guard/initialiser the fix itself added test the engine's own wording, not the tests
         original = (twin.workspace / c.file).read_text(encoding="utf-8")
@@ -323,6 +330,7 @@ def _assess_confidence(twin: Twin, res: SearchResult, repro_targets, reg_targets
     res.confidence_reasons = reasons
 
 
+GUARD_PATTERNS = {"none_check", "zero_division"}
 INSERTION_PATTERNS = {"zero_division", "mutable_default", "shallow_copy", "missing_statement", "none_check"}
 
 

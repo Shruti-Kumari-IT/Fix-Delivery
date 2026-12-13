@@ -102,17 +102,25 @@ def _dynamic(root, project, notes: list, scan_id: int = 0) -> tuple[list[dict], 
                                         "or dependency.", "fix_hint": "Check requirements.txt and the settings tests need.",
                              "confidence": 0.9, "fixable": False})
         else:
-            for nid in failing[:25]:
-                short = nid.split("/")[-1]
-                msg = next((v for k, v in msgs.items() if nid.endswith(k.split("::")[-1])), "")
-                findings.append({"source": "tests", "rule": "TEST-FAIL", "title": f"Failing test: {short}",
-                                 "severity": "critical", "category": "failing-test", "file": nid.split("::")[0],
-                                 "line": 0, "code": nid, "message": (msg or "The test fails on the current code.")[:600],
-                                 "fix_hint": "Fix with the repair engine: this failing test is the proof it needs.",
+            if failing:
+                names = [nid.split("/")[-1] for nid in failing]
+                details = []
+                for nid in failing[:10]:
+                    msg = next((v for k, v in msgs.items() if nid.endswith(k.split("::")[-1])), "")
+                    details.append(f"{nid}: {msg[:300]}")
+                title = (f"Failing test: {names[0]}" if len(failing) == 1
+                         else f"{len(failing)} tests fail: {', '.join(n.split('::')[-1] for n in names[:3])}"
+                              + ("…" if len(failing) > 3 else ""))
+                files = sorted({nid.split("::")[0] for nid in failing})
+                findings.append({"source": "tests", "rule": "TEST-FAIL", "title": title,
+                                 "severity": "critical", "category": "failing-test", "file": files[0], "line": 0,
+                                 "code": "\n".join(failing[:10]), "message": "\n".join(details)[:1500],
+                                 "fix_hint": "Fix with the repair engine: these failing tests are the proof it needs.",
                                  "confidence": 1.0, "fixable": True,
-                                 "issue": {"title": f"Failing test {short}", "category": "runtime", "severity": "high",
-                                           "error_log": msg[:4000], "repro_test": "",
-                                           "description": f"The project's own test {nid} fails (found by Bug scan)."}})
+                                 "issue": {"title": title[:200], "category": "runtime", "severity": "high",
+                                           "error_log": "\n".join(details)[:4000], "repro_test": "",
+                                           "description": f"{len(failing)} of the project's own tests fail "
+                                                          f"(found by Bug scan): " + ", ".join(names[:10])}})
         # 2. import and API crash probe
         _phase(scan_id, "Starting every module and calling every API route with test inputs")
         (twin.workspace / "_fd_twin" / "fd_probe.py").write_text(FD_PROBE, encoding="utf-8")
