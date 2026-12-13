@@ -141,7 +141,8 @@ def search_repair(twin: Twin, ranked_lines: list[dict], repro_targets: list[str]
       1. precise fix patterns before patterns that invert a condition or flag (anti-overfitting)
       2. smallest change in what the passing tests execute (behavioural similarity)
       3. most words shared with the bug report (title, description, error log)
-      4. highest suspiciousness of the changed line, then the pattern's own priority
+      4. the simplest patch (adds the fewest characters)
+      5. highest suspiciousness of the changed line, then the pattern's own priority
     """
     t0 = time.monotonic()
     res = SearchResult()
@@ -238,7 +239,9 @@ def _rank_plausible(twin: Twin, plausible: list, reg_targets, ignore, originals,
         overlap = len(report_words & _tokens(f"{c.after} {c.before} {c.function} {c.file}"))
         entry["behaviour_change"] = dist
         entry["report_overlap"] = overlap
-        scored.append(((c.tier, dist, -overlap, -round(c.score, 4), c.info.cost, c.extra_cost), c, entry))
+        size = len(c.new_source) - len(originals[c.file])  # simpler patches first (Occam's razor)
+        entry["size_delta"] = size
+        scored.append(((c.tier, dist, -overlap, size, -round(c.score, 4), c.info.cost, c.extra_cost), c, entry))
     scored.sort(key=lambda x: x[0])
     res.found = scored[0][1]
     scored[0][2]["chosen"] = True
