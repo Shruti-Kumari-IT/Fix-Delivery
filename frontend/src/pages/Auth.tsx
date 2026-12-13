@@ -74,6 +74,7 @@ export function Login() {
         </Link>
       </form>
       <div className="mt-4"><GoogleSignIn next={params.get("next")} text="signin_with" /></div>
+      <p className="mt-3 text-center text-[11px] text-muted-foreground">{tx("By signing in you agree to the")} <Link to="/terms" className="hover:underline">{tx("Terms")}</Link> {tx("and")} <Link to="/privacy" className="hover:underline">{tx("Privacy Policy")}</Link>.</p>
     </AuthShell>
   );
 }
@@ -114,6 +115,7 @@ export function Register() {
             <motion.div className={strong ? "h-full bg-emerald-500" : "h-full bg-amber-500"} animate={{ width: `${Math.min(100, form.password.length * 10)}%` }} />
           </div>
         </Field>
+        <p className="text-xs text-muted-foreground">{tx("By creating an account you agree to the")} <Link to="/terms" target="_blank" className="text-primary hover:underline">{tx("Terms of Service")}</Link> {tx("and")} <Link to="/privacy" target="_blank" className="text-primary hover:underline">{tx("Privacy Policy")}</Link>.</p>
         <Button type="submit" className="w-full" loading={loading} disabled={!strong}>{tx("Create account")}</Button>
       </form>
       <div className="mt-4"><GoogleSignIn next={next} text="signup_with" /></div>

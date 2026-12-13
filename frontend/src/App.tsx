@@ -10,6 +10,7 @@ import Dashboard from "@/pages/Dashboard";
 import JobDetail from "@/pages/JobDetail";
 import Jobs, { Approvals } from "@/pages/Jobs";
 import Landing from "@/pages/Landing";
+import { Privacy, Refunds, Terms } from "./pages/Legal";
 import NewIssue from "@/pages/NewIssue";
 import ProjectDetail from "@/pages/ProjectDetail";
 import Projects from "@/pages/Projects";
@@ -41,6 +42,9 @@ export default function App() {
       <Route path="/login" element={<GuestOnly><Login /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/refunds" element={<Refunds />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/app" element={<Protected><AppLayout /></Protected>}>

@@ -71,7 +71,7 @@ function RevealText({ text, className, delay = 0 }: { text: string; className?: 
 }
 
 const PIPE = [
-  { icon: Search, label: "AI analysis", text: "Root cause located in app/pricing.py · apply_coupon()" },
+  { icon: Search, label: "Bug located", text: "Root cause located in app/pricing.py · apply_coupon()" },
   { icon: Boxes, label: "Error Twin", text: "TW-8F3A21 · no network · mocks: payments, smtp" },
   { icon: Bug, label: "Reproduced", text: "test_fd_reproduces_null_coupon FAILED (TypeError)" },
   { icon: Wrench, label: "Fix applied", text: "+2 −0 lines in 1 file, inside the twin only" },
@@ -118,7 +118,7 @@ function PipelineIllustration() {
 const FEATURES = [
   { icon: Boxes, title: "Error Twins", text: "Every repair runs in a throwaway, isolated copy of just the broken part of your service: no network, synthetic data, mocked payment and email APIs." },
   { icon: Bug, title: "Proof, not promises", text: "No failing test, no fix. A reproduction test must fail before the change and pass after it, with your full regression suite still green." },
-  { icon: Bot, title: "AI-powered repair", text: "The AI engine reads stack traces and code to find the root cause and propose a minimal change, inside strict guardrails." },
+  { icon: Bot, title: "Built-in repair engine", text: "Bug Region Isolation pinpoints the faulty lines, then proven fix patterns are tested one by one. Only a fix that passes your tests is delivered: no AI bill, no guesswork." },
   { icon: Lock, title: "Guarded by design", text: "At most 3 files and 60 lines. No edits to tests, CI or dependencies. Hidden instructions in logs are detected and ignored." },
   { icon: ClipboardCheck, title: "You approve every change", text: "Review the diff, test evidence and security warnings. Nothing is merged or deployed automatically." },
   { icon: ShieldCheck, title: "Nightly patch guard", text: "Vulnerable dependencies are upgraded in a twin, tested, and delivered as a pull request for approval." },
@@ -183,7 +183,7 @@ export default function Landing() {
         <motion.div style={{ y: heroY }} className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-5 lg:grid-cols-2 [&>*]:min-w-0">
           <div>
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 inline-flex items-center gap-2 rounded-full border border-electric-500/30 bg-electric-500/10 px-3 py-1 text-xs font-medium text-electric-300">
-              <Sparkles className="h-3.5 w-3.5" />{tx("AI Error-Twin repair service")}
+              <Sparkles className="h-3.5 w-3.5" />{tx("Error-Twin bug repair service")}
             </motion.div>
             <h1 className="text-3d font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
               <RevealText text={tx("Bugs fixed, tested and")} />
@@ -191,7 +191,7 @@ export default function Landing() {
               <span className="text-gradient"><RevealText text={tx("delivered with proof.")} delay={0.3} /></span>
             </h1>
             <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }} className="mt-6 max-w-xl text-lg text-muted-foreground">
-              {tx("Report an error. Fix Delivery reproduces it in an isolated Error Twin, has AI write a minimal fix, and proves it with before-and-after tests. Nothing touches production until you approve.")}
+              {tx("Upload your project. Fix Delivery finds bugs, reproduces each one in an isolated Error Twin, fixes it with its built-in repair engine, and proves the fix with before-and-after tests. Nothing touches production until you approve.")}
             </motion.p>
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="mt-8 flex flex-wrap gap-3">
               <Link to={user ? "/app" : "/register"}>
@@ -382,6 +382,11 @@ export default function Landing() {
       <footer className="border-t py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-5 text-sm text-muted-foreground md:flex-row">
           <Logo />
+          <nav className="flex flex-wrap justify-center gap-4">
+            <Link to="/privacy" className="hover:text-foreground">{tx("Privacy Policy")}</Link>
+            <Link to="/terms" className="hover:text-foreground">{tx("Terms of Service")}</Link>
+            <Link to="/refunds" className="hover:text-foreground">{tx("Refunds")}</Link>
+          </nav>
           <p className="text-center">© {new Date().getFullYear()}{tx(" Fix Delivery · Verified software repair")}</p>
         </div>
       </footer>

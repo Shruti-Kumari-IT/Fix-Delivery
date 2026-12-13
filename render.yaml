@@ -18,7 +18,7 @@ services:
         sync: false
       - key: ADMIN_EMAIL           # your admin login
         sync: false
-      - key: ADMIN_PASSWORD        # a strong password only you know
+      - key: ADMIN_PASSWORD        # a strong password only you know (12+ characters; the admin stays disabled otherwise)
         sync: false
       - key: TWIN_RUNNER
         value: local               # demo projects run in the built-in sandbox (uploaded code needs Docker)

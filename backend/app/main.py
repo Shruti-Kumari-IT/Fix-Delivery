@@ -42,10 +42,27 @@ def seed() -> None:
         demo = db.query(User).filter(User.email == settings.demo_user_email).first()
         if demo and demo.is_active and demo.role != Role.admin.value:
             demo.is_active = False
+        # On a public website the admin password must not be the public default from the code.
+        public_site = settings.app_base_url.startswith("https://") and "localhost" not in settings.app_base_url
+        weak = settings.admin_password in ("AdminPass123!", "admin", "password", "") or len(settings.admin_password) < 12
+        if public_site and weak:
+            log.error("ADMIN_PASSWORD is the public default or shorter than 12 characters. The admin account is "
+                      "disabled until a strong ADMIN_PASSWORD is set in the hosting settings.")
+            admin = db.query(User).filter(User.email == settings.admin_email).first()
+            if admin:
+                admin.is_active = False
         for email, pw, role, name in (
-            (settings.admin_email, settings.admin_password, Role.admin.value, "Platform Admin"),
+            () if (public_site and weak) else
+            ((settings.admin_email, settings.admin_password, Role.admin.value, "Platform Admin"),)
         ):
             existing = db.query(User).filter(User.email == email).first()
+            if existing and public_site:
+                from .security import verify_password
+
+                # the hosting settings are the source of truth for the admin password on a public site
+                existing.is_active = True
+                if not verify_password(pw, existing.hashed_password):
+                    existing.hashed_password = hash_password(pw)
             if existing and not existing.email_verified:
                 existing.email_verified = True  # seeded demo accounts never need confirmation
             if not existing:
