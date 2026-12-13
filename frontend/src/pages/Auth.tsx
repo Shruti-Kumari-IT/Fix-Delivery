@@ -39,12 +39,13 @@ export function Login() {
   const [params] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await login(email, password);
+      await login(email, password, remember);
       toast.success("Welcome back");
       const n = params.get("next");
       nav(n && n.startsWith("/app") ? n : "/app");
@@ -60,15 +61,17 @@ export function Login() {
       <form onSubmit={submit} className="space-y-4">
         <Field label="Email" htmlFor="email"><Input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password" htmlFor="password"><Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-        <div className="flex justify-end"><Link to="/forgot-password" className="text-xs text-primary hover:underline">{tx("Forgot password?")}</Link></div>
+        <div className="flex items-center justify-between">
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-3.5 w-3.5 accent-violet-500" />
+            {tx("Keep me signed in on this device")}
+          </label>
+          <Link to="/forgot-password" className="text-xs text-primary hover:underline">{tx("Forgot password?")}</Link>
+        </div>
         <Button type="submit" className="w-full" loading={loading}>{tx("Sign in")}</Button>
         <Link to={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ""}`} className="block rounded-md border py-2 text-center text-sm text-primary hover:bg-muted/50">
           {tx("Forgot your password? Reset it here")}
         </Link>
-        <button type="button" className="w-full rounded-md border border-dashed py-2 text-xs text-muted-foreground hover:bg-muted/50"
-          onClick={() => { setEmail("demo@fixdelivery.dev"); setPassword("DemoPass123!"); }}>
-          {tx("Fill in the demo account")}
-        </button>
       </form>
       <div className="mt-4"><GoogleSignIn next={params.get("next")} text="signin_with" /></div>
     </AuthShell>

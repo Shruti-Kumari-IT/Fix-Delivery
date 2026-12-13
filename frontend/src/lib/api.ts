@@ -2,10 +2,24 @@ import axios, { AxiosError } from "axios";
 
 export const TOKEN_KEY = "fd-token";
 
+/** Sign-in token: kept for this browser session only, unless the user ticked "Keep me signed in". */
+export function getToken(): string | null {
+  try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+export function setToken(token: string, remember = false) {
+  try {
+    clearToken();
+    (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+  } catch { /* storage unavailable */ }
+}
+export function clearToken() {
+  try { sessionStorage.removeItem(TOKEN_KEY); localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+}
+
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || "", timeout: 60_000 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(TOKEN_KEY);
+  const token = getToken();
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -14,7 +28,7 @@ api.interceptors.response.use(
   (r) => r,
   (error: AxiosError) => {
     if (error.response?.status === 401 && !error.config?.url?.includes("/auth/login") && !error.config?.url?.includes("/auth/google")) {
-      localStorage.removeItem(TOKEN_KEY);
+      clearToken();
       if (window.location.pathname.startsWith("/app")) window.location.href = "/login?expired=1";
     }
     return Promise.reject(error);

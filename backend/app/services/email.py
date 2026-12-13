@@ -92,7 +92,23 @@ def _deliver_brevo(msg: EmailMessage) -> None:
     log.info("Email sent to %s via Brevo: %s", msg["To"], msg["Subject"])
 
 
+NO_MAIL_DOMAINS = {"fixdelivery.dev", "example.com", "example.org", "example.net"}
+NO_MAIL_SUFFIXES = (".test", ".invalid", ".local", ".localhost", ".example")
+
+
+def deliverable(address: str) -> bool:
+    """False for built-in demo/test accounts, whose domains have no mailbox: sending would only bounce back."""
+    domain = str(address or "").rsplit("@", 1)[-1].strip().lower().rstrip(">")
+    return bool(domain) and domain not in NO_MAIL_DOMAINS and not domain.endswith(NO_MAIL_SUFFIXES)
+
+
 def _deliver(msg: EmailMessage) -> None:
+    if not deliverable(msg["To"]):
+        OUTBOX.mkdir(parents=True, exist_ok=True)
+        name = f"{datetime.now(timezone.utc):%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}.eml"
+        (OUTBOX / name).write_bytes(bytes(msg))
+        log.info("Email to demo address %s not sent (no mailbox); saved to %s", msg["To"], OUTBOX / name)
+        return
     if settings.brevo_api_key:
         _deliver_brevo(msg)
         return

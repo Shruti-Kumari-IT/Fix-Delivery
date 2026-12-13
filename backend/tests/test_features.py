@@ -160,8 +160,8 @@ def test_brevo_https_email(monkeypatch):
 
     monkeypatch.setattr(mailer.settings, "brevo_api_key", "xkeysib-test")
     monkeypatch.setattr("httpx.post", lambda url, json=None, headers=None, timeout=None: sent.append((url, json, headers)) or R())
-    mailer.send("cust@example.com", "Receipt", "Thanks", ["Paid"], background=False, attachments=[("r.pdf", b"%PDF-1", "application/pdf")])
+    mailer.send("cust@gmail.com", "Receipt", "Thanks", ["Paid"], background=False, attachments=[("r.pdf", b"%PDF-1", "application/pdf")])
     url, body, headers = sent[0]
     assert url.endswith("/v3/smtp/email") and headers["api-key"] == "xkeysib-test"
-    assert body["to"] == [{"email": "cust@example.com"}] and "Paid" in body["htmlContent"]
+    assert body["to"] == [{"email": "cust@gmail.com"}] and "Paid" in body["htmlContent"]
     assert base64.b64decode(body["attachment"][0]["content"]) == b"%PDF-1"

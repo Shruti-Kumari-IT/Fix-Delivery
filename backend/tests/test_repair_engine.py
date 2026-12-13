@@ -270,3 +270,25 @@ def test_bug_scan_then_fix_everything_librarydesk(client, user):
                                                           "repro_test": f["issue"]["repro_test"]})
         job = wait_for_job(client, user, r.json()["job"]["id"], timeout=600)
         assert job["status"] == "WAITING_FOR_APPROVAL", job.get("investigation_notes")
+
+
+def test_no_shared_demo_login_and_demo_mail_not_sent(client):
+    from app.config import get_settings
+    from app.services.email import deliverable
+
+    r = client.post("/api/auth/login", json={"email": get_settings().demo_user_email, "password": "DemoPass123!"})
+    assert r.status_code in (401, 403)
+    assert not deliverable("demo@fixdelivery.dev") and not deliverable("x@shop.test") and deliverable("me@gmail.com")
+
+
+def test_invoice_numbers_stay_unique_after_deletions():
+    from app.database import SessionLocal
+    from app.models import Invoice
+    from app.services.billing import _next_number
+
+    db = SessionLocal()
+    try:
+        nums = {n for (n,) in db.query(Invoice.number).all()}
+        assert _next_number(db) not in nums
+    finally:
+        db.close()

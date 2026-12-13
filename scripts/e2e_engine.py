@@ -1,6 +1,6 @@
 """End-to-end check of the free built-in repair engine against the running website (real Docker twins).
 
-Signs in with the built-in demo account, uploads the two bundled sample projects with hidden bugs
+Creates (once) a verified QA account directly in the database, signs in, uploads the two bundled sample projects with hidden bugs
 (backend/tests/fixtures), reports each bug with one failing test, waits for the repair and prints the result.
 Usage (server running):  .venv\\Scripts\\python.exe scripts\\e2e_engine.py
 """
@@ -50,7 +50,26 @@ def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)
     print("Server:", BASE)
     c = httpx.Client(base_url=BASE, timeout=120)
-    r = c.post("/api/auth/login", json={"email": "demo@fixdelivery.dev", "password": "DemoPass123!"})
+    import secrets
+    pw_file = ROOT / ".qa-account"
+    if pw_file.exists():
+        email, pw = pw_file.read_text().split()
+    else:
+        email, pw = "qa-engine@example.com", "Qa-" + secrets.token_urlsafe(12) + "9"
+        pw_file.write_text(f"{email} {pw}")
+    os_env = __import__("os")
+    os_env.chdir(ROOT / "backend")
+    from app.database import SessionLocal
+    from app.models import User
+    from app.security import hash_password
+    db = SessionLocal()
+    u = db.query(User).filter(User.email == email).first()
+    if not u:
+        db.add(User(email=email, hashed_password=hash_password(pw), role="customer", full_name="QA engine check",
+                    company="Fix Delivery QA", email_verified=True))
+        db.commit()
+    db.close()
+    r = c.post("/api/auth/login", json={"email": email, "password": pw})
     r.raise_for_status()
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     info = c.get("/api/system/info", headers=h).json()
@@ -98,6 +117,10 @@ def main() -> int:
             print(q["commit_message"].splitlines()[0])
         else:
             print("notes:", j.get("investigation_notes") or j.get("error_message"))
+        if j["status"] == "WAITING_FOR_APPROVAL":
+            a = c.post(f"/api/jobs/{jid}/approve", headers=h, json={"note": "e2e check"})
+            print("approve:", a.status_code, a.json().get("status") if a.status_code < 400 else a.text[:200])
+            ok = ok and a.status_code < 400
         ok = ok and j["status"] == "WAITING_FOR_APPROVAL"
     # ---------------------------------------------------------------- bug scan (no bug report)
     for name, folder in (("Inventory (bug scan check)", "inventory"), ("CityCare (bug scan check)", "citycare")):

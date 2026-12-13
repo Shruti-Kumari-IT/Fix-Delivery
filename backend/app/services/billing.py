@@ -68,8 +68,15 @@ def delivery_window(job: RepairJob) -> dict:
 
 
 def _next_number(db: Session) -> str:
-    n = db.query(Invoice).count() + 1
-    return f"FDI-{datetime.now(timezone.utc):%Y%m}-{n:05d}"
+    """Next free invoice number. Uses the highest number in use (not a row count), so numbers stay unique
+    even after invoices of deleted projects are removed."""
+    highest = 0
+    for (num,) in db.query(Invoice.number).all():
+        try:
+            highest = max(highest, int(str(num).rsplit("-", 1)[-1]))
+        except ValueError:
+            continue
+    return f"FDI-{datetime.now(timezone.utc):%Y%m}-{highest + 1:05d}"
 
 
 def create_invoice(db: Session, job: RepairJob) -> Invoice:

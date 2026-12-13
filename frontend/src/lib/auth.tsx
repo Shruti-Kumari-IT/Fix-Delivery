@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, TOKEN_KEY } from "./api";
+import { api, clearToken, getToken, setToken } from "./api";
 import type { User } from "./types";
 
 interface AuthCtx {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, remember?: boolean) => Promise<void>;
   register: (data: { email: string; password: string; full_name: string; company: string }) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -19,7 +19,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
-    if (!localStorage.getItem(TOKEN_KEY)) {
+    if (!getToken()) {
       setUser(null);
       setLoading(false);
       return;
@@ -28,7 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const r = await api.get<User>("/api/auth/me");
       setUser(r.data);
     } catch {
-      localStorage.removeItem(TOKEN_KEY);
+      clearToken();
       setUser(null);
     } finally {
       setLoading(false);
@@ -41,27 +41,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Re-check the account when the user returns to the tab (e.g. after confirming the email elsewhere).
   useEffect(() => {
-    const onFocus = () => { if (localStorage.getItem(TOKEN_KEY)) void refresh(); };
+    const onFocus = () => { if (getToken()) void refresh(); };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     const t = setInterval(() => { if (user && !user.email_verified) void refresh(); }, 15000);
     return () => { window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); clearInterval(t); };
   }, [refresh, user]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, remember = false) => {
     const r = await api.post("/api/auth/login", { email, password });
-    localStorage.setItem(TOKEN_KEY, r.data.access_token);
+    setToken(r.data.access_token, remember);
     setUser(r.data.user);
   };
 
   const register = async (data: { email: string; password: string; full_name: string; company: string }) => {
     const r = await api.post("/api/auth/register", data);
-    localStorage.setItem(TOKEN_KEY, r.data.access_token);
+    setToken(r.data.access_token);
     setUser(r.data.user);
   };
 
   const loginWithToken = (token: string, u: User) => {
-    localStorage.setItem(TOKEN_KEY, token);
+    setToken(token);
     setUser(u);
   };
 
@@ -71,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* token may already be invalid */
     }
-    localStorage.removeItem(TOKEN_KEY);
+    clearToken();
     setUser(null);
   };
 

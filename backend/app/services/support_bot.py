@@ -48,6 +48,9 @@ INTENTS: list[tuple[str, list[str], str]] = [
     ("human", ["human", "agent", "person", "talk to", "call me", "contact"], ""),
     ("hello", ["hello", "hi", "hey", "namaste", "good morning", "good evening"],
      "Hi! I can help with finding and fixing bugs, uploads, payments, sign-in and alerts. What do you need?"),
+    ("thanks", ["thank", "thanks", "thx", "ok", "okay", "great", "nice", "bye", "got it", "done", "perfect",
+                "dhanyavad", "shukriya"],
+     "You're welcome! Ask here any time if you need help with a scan, a fix or your account."),
 ]
 
 

@@ -38,14 +38,13 @@ Open **http://localhost:5173**. API docs are at **http://localhost:8000/docs**.
 
 Single-port mode: run `npm run build` in `frontend/`, then the backend serves the built UI at http://localhost:8000.
 
-### Demo accounts (seeded at startup)
+### Accounts
 
-| Role | Email | Password |
-|---|---|---|
-| Customer | `demo@fixdelivery.dev` | `DemoPass123!` |
-| Admin | `admin@fixdelivery.dev` | `AdminPass123!` |
+Customers must **sign up** (email + password, or Google). There is no shared demo login: an old
+`demo@fixdelivery.dev` account is disabled at start-up. The admin account is seeded from `.env`
+(`ADMIN_EMAIL`, `ADMIN_PASSWORD`); set a strong password before any real deployment.
 
-Change these via `.env` (`DEMO_USER_*`, `ADMIN_*`) before any real deployment.
+Sessions end when the browser closes unless "Keep me signed in on this device" is ticked (then 12 hours).
 
 ## Demonstrating the complete repair workflow
 

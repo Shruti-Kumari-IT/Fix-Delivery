@@ -13,7 +13,7 @@ if not defined PORT set PORT=8765
 echo.
 echo  ==============================================================
 echo    Fix Delivery is running at  http://localhost:%PORT%
-echo    Demo login:   demo@fixdelivery.dev  /  DemoPass123!
+echo    Sign up with your own email to use the website.
 echo    Admin login:  admin@fixdelivery.dev /  AdminPass123!
 echo    Keep this window open. Close it (or Ctrl+C) to stop.
 echo    Server log: server-log.txt

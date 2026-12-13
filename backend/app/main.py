@@ -38,8 +38,11 @@ def seed() -> None:
 
     db = SessionLocal()
     try:
+        # The shared public demo login is switched off: only people who sign up (or sign in) can enter.
+        demo = db.query(User).filter(User.email == settings.demo_user_email).first()
+        if demo and demo.is_active and demo.role != Role.admin.value:
+            demo.is_active = False
         for email, pw, role, name in (
-            (settings.demo_user_email, settings.demo_user_password, Role.customer.value, "Demo Customer"),
             (settings.admin_email, settings.admin_password, Role.admin.value, "Platform Admin"),
         ):
             existing = db.query(User).filter(User.email == email).first()

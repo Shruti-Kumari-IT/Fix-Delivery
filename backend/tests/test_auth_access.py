@@ -119,7 +119,7 @@ def test_smtp_delivery_with_local_server(monkeypatch):
     monkeypatch.setattr(mailer.settings, "smtp_username", "someone@gmail.com")
     monkeypatch.setattr(mailer.settings, "smtp_password", "app-password")
     monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
-    mailer.send("x@example.com", "Hello", "Title", ["Body"], background=False)
+    mailer.send("x@gmail.com", "Hello", "Title", ["Body"], background=False)
     assert [e[0] for e in sent] == ["connect", "starttls", "login", "send"]
     assert sent[0][1:] == ("smtp.gmail.com", 587)
 

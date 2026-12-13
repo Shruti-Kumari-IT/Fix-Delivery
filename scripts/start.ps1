@@ -8,4 +8,4 @@ Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$ro
 Start-Sleep -Seconds 6
 Start-Process "http://localhost:5173"
 Write-Host "Backend:  http://localhost:8000/docs"
-Write-Host "Frontend: http://localhost:5173   (demo login: demo@fixdelivery.dev / DemoPass123!)"
+Write-Host "Frontend: http://localhost:5173   (sign up with your own email)"

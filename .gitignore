@@ -26,3 +26,4 @@ Thumbs.db
 *.zip
 *.tgz
 *-log.txt
+.qa-account
