@@ -27,3 +27,4 @@ Thumbs.db
 *.tgz
 *-log.txt
 .qa-account
+payment-qr.*

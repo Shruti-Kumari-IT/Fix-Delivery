@@ -1,17 +1,46 @@
-# Fix Delivery: AI Error-Twin Service
+# Fix Delivery: Error-Twin Bug Repair Service
 
-Fix Delivery is a managed software repair platform. A customer reports a bug in a Python service. The platform:
+Fix Delivery is a web platform that **finds, reproduces, fixes and verifies bugs** in Python web services, without touching production.
+A customer uploads a project (ZIP or GitHub). The platform:
 
-1. analyses it with AI;
-2. builds an isolated **Error Twin**;
-3. reproduces the bug as a failing test;
-4. applies a minimal AI-generated fix inside the twin;
-5. proves the fix with before-and-after test runs;
-6. waits for the customer to approve. Only then is the change delivered, as a patch, a patched ZIP or a GitHub pull request.
+1. **Finds bugs** with a Bug scan (static analysis, security rules, the project's tests, and runtime crash probing of every API route);
+2. builds an isolated **Error Twin**: a sealed Docker copy of the service with no network and synthetic settings;
+3. **reproduces** each bug as a failing test;
+4. **locates** the faulty lines with Bug Region Isolation (spectrum-based fault localization);
+5. **fixes** it with the built-in repair engine (verified search over fix patterns), or an optional cloud AI engine;
+6. **proves** the fix with before-and-after test runs and a fix quality report;
+7. waits for the customer to **approve**. Only then is the change delivered as a patch, a patched ZIP or a GitHub pull request.
 
 Nothing touches production without approval, and nothing is reported as **VERIFIED** unless the tests actually ran and passed.
 
 ![workflow](docs/workflow.svg)
+
+## Features
+
+| Area | What it does |
+|---|---|
+| Bug scan | pyflakes + custom AST bug patterns (shared-state shallow copies, colliding cache keys, discarded results, missing `await`, swallowed errors, mutable defaults, float equality), Bandit / Semgrep / pip-audit, the project's own tests, import checks and API crash probing. Crashes and failing tests come with a generated failing test and can be fixed in one click. |
+| Error Twin | Each job runs in a throwaway Docker container: no network, read-only root file system, non-root user, CPU/memory/PID limits, mocked payment and email APIs, real secrets excluded. |
+| Bug Region Isolation | Traces which lines each test executes and ranks them with Ochiai / Tarantula / DStar / Op2, then groups them into code regions (for example, 93% of the code set aside on the MediReport sample). |
+| Built-in repair engine | 15 fix patterns tried best-first in parallel inside the twin; a fix counts only if the failing test passes and no existing test breaks; mutation analysis of the fix site decides whether the tests really confirm it, otherwise it is offered as a suggestion. No AI cost. |
+| Fix quality report | ODC / IEEE 1044 defect type, CWE where one applies, before/after static analysis, complexity and PEP 8 checks, an ISO/IEC 25010, ISO/IEC/IEEE 29119 and 14764 checklist, Conventional Commits message and PR description. |
+| Security & patches | Dependency and secret scanning, prompt-injection detection in logs, nightly patch jobs that upgrade vulnerable packages inside a twin and ask for approval. |
+| Data protection | Project code encrypted at rest with a per-project key; retention policies (keep, after delivery, 24 h, 7 d); crypto-shredding with signed deletion certificates. |
+| Accounts | Email + password sign-up with email verification, Google sign-in, password reset, sessions that end with the browser unless "keep me signed in". |
+| Business | Courier-style delivery tiers, Razorpay / UPI payments, GST tax invoices (PDF), coupons, subscriptions, reviews, earnings dashboard, admin console. |
+| Support | In-app support chat with instant answers, email notifications, free WhatsApp alerts (CallMeBot) and optional Twilio SMS. |
+| Interface | React dashboard with live job tracking, 3D landing page, English / Hindi, light / dark, mobile friendly; Privacy Policy, Terms and Refund pages. |
+
+## Technologies
+
+| Layer | Technologies |
+|---|---|
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2, Alembic, Pydantic, JWT, bcrypt, Fernet (cryptography), fpdf2 |
+| Analysis & repair | Python `ast`, `sys.settrace` coverage tracer, pytest, pyflakes, Bandit, Semgrep, pip-audit |
+| Isolation | Docker (Error Twins), restricted local sandbox for the bundled demo only |
+| Database / queue | SQLite (local) or PostgreSQL (Neon); in-process worker pool or Celery + Redis |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, Three.js (react-three-fiber), Recharts |
+| Integrations | Razorpay, Brevo / SMTP email, Google Identity Services, GitHub REST API, CallMeBot, Twilio, optional Anthropic API |
 
 ## Quick start (Windows)
 
@@ -48,7 +77,7 @@ Sessions end when the browser closes unless "Keep me signed in on this device" i
 
 ## Demonstrating the complete repair workflow
 
-1. Sign in as the demo customer, or register a new account.
+1. Create an account (email + password, or Google) and sign in.
 2. **Projects → Load demo project.** This copies *ShopKart*, a FastAPI shop with three seeded bugs.
 3. **Report issue.** Pick one of the three scenario cards:
    - **Scenario 1, wrong API response:** a 10% discount returns 1990 instead of 1800.
@@ -65,7 +94,7 @@ Sessions end when the browser closes unless "Keep me signed in on this device" i
 
 | Credential | Needed for | Without it |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Cloud AI analysis, reproduction tests and fixes for **any** Python project | **Demonstration mode**: a rule-based mock provider handles the bundled demo bug patterns. It is clearly labelled everywhere, and **no cloud AI call is ever claimed**. Other issues go to `NEEDS_INVESTIGATION`. |
+| `ANTHROPIC_API_KEY` (optional) | The optional cloud AI engine for bugs beyond the built-in fix patterns | The free built-in repair engine is used for every job (Bug scan, Bug Region Isolation, verified fix-pattern search). |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Real payments for verified fixes (UPI, cards, netbanking, wallets) | **Test payment mode**: payments are recorded as test payments, clearly labelled, and no money moves |
 | GitHub fine-grained token (per user, entered in Settings) | Importing repositories, creating repair branches, commits and pull requests | The local ZIP workflow: upload a ZIP, then download the verified `.patch` or patched ZIP |
 | Docker (no key) | Running **uploaded/untrusted** code in isolated twins | Only the bundled demo projects run, in the restricted local sandbox. Uploaded projects are refused (honestly) until Docker is available. |
@@ -82,8 +111,8 @@ Sessions end when the browser closes unless "Keep me signed in on this device" i
 5. Open the `onrender.com` address. Add it to Google Cloud "Authorized JavaScript origins" if you use Google sign-in.
 
 Notes: the free plan sleeps after 15 minutes without visitors (the first visit then takes about a minute). The online site repairs the built-in
-demo projects; repairing uploaded customer code needs Docker, which the free plan does not provide. With `ENVIRONMENT=production` the app refuses to
-start with the demo admin password, so set your own.
+demo projects; repairing uploaded customer code needs Docker, which the free plan does not provide. On a public (https) address the admin account stays
+disabled until `ADMIN_PASSWORD` is set to a strong password (12+ characters).
 
 ## Bug scan: find bugs without a bug report
 
@@ -125,24 +154,36 @@ fix-delivery/
 │   ├── app/
 │   │   ├── api/             auth, projects, issues, jobs, dashboard, security, admin, misc routers
 │   │   ├── services/
-│   │   │   ├── ai/          provider abstraction, cloud AI provider, mock provider, code context
+│   │   │   ├── ai/          provider abstraction, optional cloud AI provider, built-in provider, code context
+│   │   │   ├── bugscan/     static bug rules, runtime crash probe, scan orchestration
+│   │   │   ├── localization/  Bug Region Isolation (SBFL formulas, code blocks)
+│   │   │   ├── repair/      fix patterns, verified search, fix quality report
 │   │   │   ├── twin/        Error Twin engine, Docker/local runners, mocks, fix guard
 │   │   │   ├── security/    scanner, offline advisory snapshot, prompt-injection detector
 │   │   │   ├── github/      GitHub REST client
 │   │   │   ├── pipeline.py  repair pipeline (the state machine)
 │   │   │   └── patch_service.py  security scans + nightly patch jobs
 │   │   ├── workers/         thread pool / Celery tasks, scheduler (nightly + twin reaper)
-│   │   ├── models.py        14 tables      security.py  JWT, bcrypt, Fernet, HMAC signing
+│   │   ├── models.py        database tables      security.py  JWT, bcrypt, Fernet, HMAC signing
 │   ├── alembic/             migrations
 │   ├── demo_projects/shopkart/   demo app with 3 seeded bugs
-│   └── tests/               22 tests: real end-to-end pipeline, isolation, safeguards, auth
+│   └── tests/               67 tests: end-to-end pipeline, bug scan, repair engine, isolation, safeguards, auth, billing
 ├── frontend/                React 18 + TypeScript + Vite + Tailwind + Framer Motion + Recharts
 │   └── src/{pages,components,lib}
 ├── docker/twin.Dockerfile   Error Twin base image
 ├── Dockerfile, docker-compose.yml   production stack (Postgres, Redis, Celery, Docker twins)
-├── scripts/                 setup/start for Windows and macOS/Linux
+├── scripts/                 setup/start, end-to-end check, repair-engine benchmark
 └── docs/                    architecture, Error Twin, API, database, security, testing, deployment
 ```
+
+## Running the tests
+
+```bash
+cd backend
+../.venv/bin/python -m pytest -q        # Windows: ..\.venv\Scripts\python.exe -m pytest -q
+```
+
+All 67 tests run without Docker or network access. `scripts/benchmark_engine.py` measures fault localization and repair accuracy on seeded bugs (results in `benchmark-results.json`).
 
 ## Documentation
 
@@ -156,7 +197,7 @@ fix-delivery/
 - The free built-in engine needs one failing test and fixes single-change bugs (see the fix patterns above). Larger changes need a developer or the cloud AI engine.
 - The local sandbox is **not** a security boundary. It is only used for the platform's own demo code. Use Docker for real customer code.
 - Customer approval and the PR are the final steps. Canary rollout and Argo CD deployment from the business plan are not implemented: customers merge and deploy themselves.
-- Forgot-password writes the reset link to the server log (shown in the UI in development) because no email provider is configured.
+- Without an email provider configured (SMTP or Brevo), emails such as verification codes are written to `backend/data/outbox/` instead of being sent.
 - The offline advisory snapshot is a curated subset. Install `pip-audit` (in `requirements-prod.txt`) for live OSV data.
 
 ## Contact

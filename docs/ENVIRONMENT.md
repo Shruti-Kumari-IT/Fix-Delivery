@@ -27,8 +27,8 @@ Read from `.env` in the project root (or `backend/.env`). Empty values fall back
 | `MAX_FIX_FILES` / `MAX_FIX_CHANGED_LINES` | `3` / `60` | Fix guard limits |
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub Enterprise: `https://host/api/v3` |
 | `SCHEDULER_ENABLED` / `SCHEDULER_POLL_SECONDS` | `true` / `60` | Nightly patch checks and twin reaper (thread mode) |
-| `SEED_DEMO_DATA` | `true` | Create demo customer and admin accounts at startup |
-| `DEMO_USER_EMAIL` / `DEMO_USER_PASSWORD` | `demo@fixdelivery.dev` / `DemoPass123!` | |
+| `SEED_DEMO_DATA` | `true` | Create the admin account and default coupon at startup |
+| `DEMO_USER_EMAIL` | `demo@fixdelivery.dev` | Old shared demo login; disabled at startup if it exists |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@fixdelivery.dev` / `AdminPass123!` | |
 | `POSTGRES_PASSWORD` | `change-me` | Used by `docker-compose.yml` |
 | `VITE_API_PROXY` (frontend) | `http://127.0.0.1:8000` | Dev-server proxy target |
