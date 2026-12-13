@@ -180,7 +180,7 @@ export default function Landing() {
           <div className="grid-bg absolute inset-0 opacity-30 [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
           <Particles />
         </div>
-        <motion.div style={{ y: heroY }} className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-14 px-5 lg:grid-cols-[1.1fr_1fr] [&>*]:min-w-0">
+        <motion.div style={{ y: heroY }} className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-5 lg:grid-cols-2 [&>*]:min-w-0">
           <div>
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 inline-flex items-center gap-2 rounded-full border border-electric-500/30 bg-electric-500/10 px-3 py-1 text-xs font-medium text-electric-300">
               <Sparkles className="h-3.5 w-3.5" />{tx("AI Error-Twin repair service")}
@@ -205,10 +205,10 @@ export default function Landing() {
               ))}
             </motion.div>
           </div>
-          <motion.div initial={{ opacity: 0, y: 30, rotate: 1 }} animate={{ opacity: 1, y: 0, rotate: 0 }} transition={{ delay: 0.4, duration: 0.9, ease: [0.22, 1, 0.36, 1] }} className="relative lg:min-h-[600px]">
-            <div className="pointer-events-auto absolute -inset-x-10 -top-24 bottom-24 hidden lg:block"><Hero3D /></div>
-            <div className="h-64 lg:hidden"><Hero3D /></div>
-            <div className="relative lg:absolute lg:-bottom-16 lg:left-16 lg:right-0 lg:scale-[0.88] lg:origin-bottom-right"><Tilt max={8} depth={40}><PipelineIllustration /></Tilt></div>
+          {/* 3D design beside the headline, same row, nothing overlapping */}
+          <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4, duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
+            className="relative h-72 sm:h-96 lg:h-[520px]">
+            <div className="absolute inset-0"><Hero3D /></div>
           </motion.div>
         </motion.div>
       </section>
@@ -216,7 +216,12 @@ export default function Landing() {
       {/* How it works */}
       <section id="how" className="relative border-y bg-muted/20 py-24">
         <div className="mx-auto max-w-7xl px-5">
-          <SectionTitle eyebrow="How an order works" title="Like a courier, but for bug fixes" text="The delivery clock starts only once your bug is reproduced, the way a courier promises a date only after pickup." />
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-2 [&>*]:min-w-0">
+            <SectionTitle eyebrow="How an order works" title="Like a courier, but for bug fixes" text="The delivery clock starts only once your bug is reproduced, the way a courier promises a date only after pickup." />
+            <motion.div initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.7 }}>
+              <Tilt max={6} depth={30}><PipelineIllustration /></Tilt>
+            </motion.div>
+          </div>
           <div className="relative mt-14 grid gap-4 md:grid-cols-3 lg:grid-cols-5">
             {[{ i: PackageCheck, t: "Upload", d: "Error log or stack trace, plus your project (ZIP or GitHub)." },
               { i: Boxes, t: "Twin built", d: "Isolated sandbox with mocks and synthetic data." },
