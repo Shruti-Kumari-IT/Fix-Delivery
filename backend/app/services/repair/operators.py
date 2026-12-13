@@ -60,6 +60,12 @@ PATTERNS: dict[str, Pattern] = {p.key: p for p in [
             "Two arguments were passed to a function in the wrong order."),
     Pattern("wrong_variable", "Wrong variable used", "Assignment", "", "", 6,
             "The code used a different variable from the one the logic needs."),
+    Pattern("zero_division", "Division without a zero check", "Checking", "CWE-369", "Divide By Zero", 2,
+            "The code divides by a value that can be zero, which crashes the program. The fix returns 0 for that "
+            "case instead of crashing."),
+    Pattern("none_check", "Missing not-found / None check", "Checking", "CWE-476", "NULL Pointer Dereference", 3,
+            "A lookup can return None (nothing found), and the code used the result without checking, which "
+            "crashes. The fix checks for None first and answers 'not found' instead."),
     Pattern("return_value", "Wrong value returned", "Assignment", "", "", 5,
             "The function returned the wrong value, so its callers received a result they did not expect."),
     Pattern("missing_statement", "Missing statement", "Algorithm", "", "", 7,
@@ -222,6 +228,7 @@ class _Maker:
                 self.boolean(node)
             elif isinstance(node, ast.BinOp):
                 self.arithmetic(node)
+                self.zero_division(node)
             elif isinstance(node, ast.Call):
                 self.shallow_copy(node)
                 self.swap_args(node)
@@ -242,6 +249,7 @@ class _Maker:
             if isinstance(node, ast.Return):
                 self.return_value(node)
         self.missing_statements()
+        self.none_checks()
         return self.out
 
     def comparison(self, n: ast.Compare) -> None:
@@ -281,6 +289,17 @@ class _Maker:
             r = _gap_swap(self.src, n.left, n.right, BIN_RX[type(n.op)], BIN_TXT[alt])
             if r:
                 self.add(n, "arithmetic", r[0], self.src.seg(n), self._preview(n, r[0]))
+
+    def zero_division(self, n: ast.BinOp) -> None:
+        if not isinstance(n.op, (ast.Div, ast.FloorDiv, ast.Mod)):
+            return
+        if isinstance(n.right, ast.Constant):
+            return
+        a, b = self.src.span(n)
+        expr = self.src.seg(n)
+        den = self.src.seg(n.right)
+        new = f"({expr} if {_paren(den, n.right)} else 0)"
+        self.add(n, "zero_division", self.src.replace(a, b, new), expr, new)
 
     def constant(self, n: ast.Constant) -> None:
         a, b = self.src.span(n)
@@ -483,6 +502,38 @@ class _Maker:
         for i, o in enumerate(options):
             new = f"return {o}"
             self.add(n, "return_value", self.src.replace(a, b, new), self.src.seg(n), new, extra=i)
+
+    def none_checks(self) -> None:
+        """Insert `if x is None:` before the first suspicious statement that subscripts / dereferences x."""
+        http = any(isinstance(n, ast.ImportFrom) and any(a.name == "HTTPException" for a in n.names)
+                   for n in ast.walk(self.tree))
+        done: set[tuple[int, str]] = set()
+        for stmt in [s for s in ast.walk(self.tree) if isinstance(s, ast.stmt) and s.lineno in self.scores]:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.If, ast.For, ast.While,
+                                 ast.With, ast.Try)):
+                continue
+            fn = self.func_of(stmt)
+            if fn is None:
+                continue
+            assigned_from_call = {t.id for a in ast.walk(fn) if isinstance(a, ast.Assign) and isinstance(a.value, ast.Call)
+                                  for t in a.targets if isinstance(t, ast.Name)}
+            for m in ast.walk(stmt):
+                v = m.value if isinstance(m, (ast.Subscript, ast.Attribute)) else None
+                if not isinstance(v, ast.Name) or v.id not in assigned_from_call or (fn.lineno, v.id) in done:
+                    continue
+                checked = any(isinstance(c, ast.Compare) and isinstance(c.left, ast.Name) and c.left.id == v.id
+                              and any(isinstance(o, (ast.Is, ast.IsNot)) for o in c.ops) for c in ast.walk(fn))
+                if checked:
+                    continue
+                done.add((fn.lineno, v.id))
+                line_text = self.src.lines[stmt.lineno - 1]
+                indent = line_text[:len(line_text) - len(line_text.lstrip())]
+                unit = "    "
+                action = 'raise HTTPException(status_code=404, detail="Not found")' if http else "return None"
+                guard = f"{indent}if {v.id} is None:\n{indent}{unit}{action}\n"
+                at = self.src.starts[stmt.lineno - 1]
+                self.add(stmt, "none_check", self.src.text[:at] + guard + self.src.text[at:], "(no check)",
+                         f"if {v.id} is None: {action}")
 
     def missing_statements(self) -> None:
         """Insert a statement that exists elsewhere in the same code next to a top suspicious line."""

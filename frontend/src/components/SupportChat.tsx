@@ -8,7 +8,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
-interface Msg { id: number; sender: "customer" | "admin"; body: string; created_at: string }
+interface Msg { id: number; sender: "customer" | "admin" | "bot"; body: string; created_at: string }
 
 export function WhatsAppIcon({ className }: { className?: string }) {
   return (
@@ -65,15 +65,16 @@ export default function SupportChat({ whatsapp, supportEmail }: { whatsapp?: str
             <div className="flex items-center gap-3 bg-gradient-to-r from-electric-500 to-violet-600 px-4 py-3 text-white">
               <span className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/20"><Headphones className="h-4 w-4" />
                 <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-violet-600 bg-emerald-400" /></span>
-              <div className="flex-1 leading-tight"><p className="font-semibold">{tx("Fix Delivery support")}</p><p className="text-xs text-white/80">{tx("We usually reply within a few hours")}</p></div>
+              <div className="flex-1 leading-tight"><p className="font-semibold">{tx("Fix Delivery support")}</p><p className="text-xs text-white/80">{tx("Instant answers · the team replies within a few hours")}</p></div>
               <button onClick={() => setOpen(false)} aria-label="Close chat" className="rounded-md p-1 hover:bg-white/15"><X className="h-4 w-4" /></button>
             </div>
             <div className="flex-1 space-y-2 overflow-y-auto p-4 text-sm">
-              <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-muted px-3 py-2">{tx("Hi! Ask us anything about your repairs, payments or plans. 👋")}</div>
+              <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-muted px-3 py-2">{tx("Hi! Ask anything: finding or fixing bugs, uploads, payments, sign-in or alerts. You get an instant answer, and the team follows up if needed. 👋")}</div>
               {list.map((m) => (
                 <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
                   className={cn("max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2",
                     m.sender === "customer" ? "ml-auto rounded-tr-sm bg-gradient-to-r from-electric-500 to-violet-600 text-white" : "rounded-tl-sm bg-muted")}>
+                  {m.sender !== "customer" && <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{m.sender === "bot" ? tx("Assistant") : tx("Support team")}</span>}
                   {m.body}
                   <span className={cn("mt-0.5 block text-[10px]", m.sender === "customer" ? "text-white/70" : "text-muted-foreground")}>
                     {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>

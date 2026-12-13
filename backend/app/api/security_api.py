@@ -68,3 +68,54 @@ def patch_dashboard(user: User = Depends(get_current_user), db: Session = Depend
                 totals[k] += (row["latest_scan"]["counts"] or {}).get(k, 0)
     return {"projects": out, "totals": totals,
             "nightly_enabled": sum(1 for p in projects if p.nightly_patch_enabled)}
+
+
+# ------------------------------------------------------------------------------------------------ bug scan
+def bugscan_out(s) -> dict:
+    return {"id": s.id, "project_id": s.project_id, "status": s.status, "summary": s.summary or {},
+            "findings": s.findings or [], "error": s.error or "",
+            "created_at": s.created_at.isoformat() if s.created_at else None,
+            "finished_at": s.finished_at.isoformat() if s.finished_at else None}
+
+
+@router.post("/projects/{project_id}/bugscan", status_code=202)
+def start_bugscan(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from datetime import datetime, timedelta, timezone
+
+    from ..models import BugScan
+    from ..services.bugscan.scan import start_bug_scan
+
+    p = get_owned_project(project_id, user, db)
+    if not p.storage_path or p.data_deleted_at:
+        raise HTTPException(400, "Project has no source code to scan")
+    running = (db.query(BugScan).filter(BugScan.project_id == p.id, BugScan.status == "running")
+               .order_by(BugScan.id.desc()).first())
+    if running:
+        started = running.created_at if running.created_at.tzinfo else running.created_at.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - started < timedelta(minutes=20):
+            return bugscan_out(running)
+        running.status, running.error = "failed", "Interrupted"
+    s = BugScan(project_id=p.id, owner_id=user.id, status="running", findings=[], summary={}, error="")
+    db.add(s)
+    db.commit()
+    start_bug_scan(s.id)
+    return bugscan_out(s)
+
+
+@router.get("/projects/{project_id}/bugscan/latest")
+def latest_bugscan(project_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..models import BugScan
+
+    p = get_owned_project(project_id, user, db)
+    s = db.query(BugScan).filter(BugScan.project_id == p.id).order_by(BugScan.id.desc()).first()
+    return bugscan_out(s) if s else None
+
+
+@router.get("/bugscans/{scan_id}")
+def get_bugscan(scan_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..models import BugScan
+
+    s = db.get(BugScan, scan_id)
+    if not s or (s.owner_id != user.id and user.role != "admin"):
+        raise HTTPException(404, "Scan not found")
+    return bugscan_out(s)

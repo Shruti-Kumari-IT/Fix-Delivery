@@ -19,4 +19,5 @@ requests>=2.32.4
 Jinja2>=3.1.6
 # Security scanning (static, never executes scanned code)
 bandit==1.8.0
+pyflakes==3.2.0
 fpdf2==2.8.1

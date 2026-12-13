@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import hmac
 import logging
 import time
@@ -175,6 +177,11 @@ def update_me(body: ProfileIn, user: User = Depends(get_current_user), db: Sessi
         user.notify_sms = body.notify_sms
     if body.notify_whatsapp is not None:
         user.notify_whatsapp = body.notify_whatsapp
+    if body.callmebot_apikey is not None:
+        key = body.callmebot_apikey.strip()
+        if key and not re.fullmatch(r"[A-Za-z0-9_-]{3,40}", key):
+            raise HTTPException(422, "The CallMeBot API key should be the short code the bot sent you")
+        user.callmebot_apikey = key or None
     if (user.notify_sms or user.notify_whatsapp) and not user.phone:
         raise HTTPException(422, "Add your mobile number to turn on SMS or WhatsApp alerts")
     db.commit()
@@ -195,7 +202,8 @@ def test_message(request: Request, user: User = Depends(get_current_user)):
     out = {}
     for c in channels:
         try:
-            out[c] = send(c, user.phone, "Fix Delivery: test alert. You will get messages like this when your fix is ready.")
+            out[c] = send(c, user.phone, "Fix Delivery: test alert. You will get messages like this when your fix is ready.",
+                          user.callmebot_apikey)
         except RuntimeError as e:
             out[c] = f"failed: {e}"
     return out

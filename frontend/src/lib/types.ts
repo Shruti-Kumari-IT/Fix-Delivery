@@ -5,7 +5,7 @@ export type JobStatus =
 export interface User {
   id: number; email: string; full_name: string; company: string; role: "customer" | "admin";
   is_active: boolean; email_verified: boolean; created_at: string; last_login_at: string | null;
-  phone?: string | null; notify_sms?: boolean; notify_whatsapp?: boolean;
+  phone?: string | null; notify_sms?: boolean; notify_whatsapp?: boolean; whatsapp_free_ready?: boolean;
 }
 
 export interface Project {

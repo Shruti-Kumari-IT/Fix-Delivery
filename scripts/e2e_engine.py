@@ -99,6 +99,27 @@ def main() -> int:
         else:
             print("notes:", j.get("investigation_notes") or j.get("error_message"))
         ok = ok and j["status"] == "WAITING_FOR_APPROVAL"
+    # ---------------------------------------------------------------- bug scan (no bug report)
+    for name, folder in (("Inventory (bug scan check)", "inventory"), ("CityCare (bug scan check)", "citycare")):
+        print(f"\n===== Bug scan: {name}")
+        p = c.post("/api/projects", headers=h, json={"name": name, "description": "", "language": "python",
+                                                     "framework": "fastapi"})
+        if p.status_code >= 400:
+            print("create project failed:", p.text); ok = False; continue
+        pid = p.json()["id"]
+        c.post(f"/api/projects/{pid}/upload", headers=h, files={"file": (f"{folder}.zip", zip_folder(FIX / folder), "application/zip")})
+        c.post(f"/api/security/projects/{pid}/bugscan", headers=h)
+        t0 = time.time()
+        while True:
+            s = c.get(f"/api/security/projects/{pid}/bugscan/latest", headers=h).json()
+            if s["status"] != "running" or time.time() - t0 > 900:
+                break
+            time.sleep(5)
+        print("status", s["status"], f"in {time.time() - t0:.0f}s;", s["summary"].get("total"), "findings;",
+              s["summary"].get("fixable"), "auto-fixable; checks:", ", ".join(s["summary"].get("tools", [])))
+        for f in s["findings"][:8]:
+            print(f"  [{f['severity']}] {f['title']} ({f['file']}:{f['line']})" + ("  <- auto-fixable" if f["fixable"] else ""))
+        ok = ok and s["status"] == "done" and s["summary"].get("total", 0) > 0
     print("\nRESULT:", "ALL FIXED AND VERIFIED" if ok else "SEE ABOVE")
     return 0 if ok else 1
 

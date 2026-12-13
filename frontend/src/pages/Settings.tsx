@@ -16,6 +16,7 @@ export default function Settings() {
   const [pw, setPw] = useState({ current_password: "", new_password: "" });
   const [token, setToken] = useState("");
   const [alerts, setAlerts] = useState({ phone: user?.phone ?? "", notify_sms: !!user?.notify_sms, notify_whatsapp: !!user?.notify_whatsapp });
+  const [cmbKey, setCmbKey] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const gh = useApi<{ connected: boolean; username: string | null; scopes: string | null; connected_at: string | null }>("/api/github/status");
   const sys = useApi<SystemInfo>("/api/system/info");
@@ -45,7 +46,9 @@ export default function Settings() {
             <CardDescription>{tx("Get a message on your phone when a verified fix is ready for approval, needs review, or a security patch is ready.")}</CardDescription></CardHeader>
           <CardContent>
             <form className="space-y-4" onSubmit={wrap("alerts", async () => {
-              await api.patch("/api/auth/me", { full_name: user?.full_name ?? "", company: user?.company ?? "", ...alerts });
+              await api.patch("/api/auth/me", { full_name: user?.full_name ?? "", company: user?.company ?? "", ...alerts,
+                ...(cmbKey.trim() ? { callmebot_apikey: cmbKey.trim() } : {}) });
+              setCmbKey("");
               await refresh(); toast.success("Alert settings saved");
             })}>
               <Field label="Mobile number" hint="10-digit Indian number or with country code, e.g. +919876543210">
@@ -55,8 +58,20 @@ export default function Settings() {
                 <label className="flex items-center gap-2"><Switch checked={alerts.notify_sms} onChange={(v) => setAlerts({ ...alerts, notify_sms: v })} />{tx("SMS")}</label>
                 <label className="flex items-center gap-2"><Switch checked={alerts.notify_whatsapp} onChange={(v) => setAlerts({ ...alerts, notify_whatsapp: v })} />{tx("WhatsApp")}</label>
               </div>
-              {sys.data?.messaging && !sys.data.messaging.sms && !sys.data.messaging.whatsapp && (
-                <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-600 dark:text-amber-300">{tx("Messaging is not connected on this server yet, so alerts are saved in the server log instead of being sent.")}</p>
+              {alerts.notify_whatsapp && !sys.data?.messaging?.whatsapp && (
+                <div className="space-y-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs">
+                  <p className="font-medium">{tx("Free WhatsApp alerts (CallMeBot) — one-time setup:")}</p>
+                  <ol className="list-decimal space-y-0.5 pl-4 text-muted-foreground">
+                    <li>{tx("Save +34 644 66 32 62 in your phone contacts.")}</li>
+                    <li>{tx("From the WhatsApp of the number above, send it: I allow callmebot to send me messages")}</li>
+                    <li>{tx("It replies with your API key. Paste it below, press Save alerts, then Send test message.")}</li>
+                  </ol>
+                  <Input value={cmbKey} onChange={(e) => setCmbKey(e.target.value)} placeholder={user?.whatsapp_free_ready ? tx("API key saved (enter a new one to replace it)") : tx("CallMeBot API key, e.g. 1234567")} />
+                  {user?.whatsapp_free_ready && <p className="text-emerald-600 dark:text-emerald-300">{tx("WhatsApp is ready: alerts will be sent to your number.")}</p>}
+                </div>
+              )}
+              {alerts.notify_sms && !sys.data?.messaging?.sms && (
+                <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-600 dark:text-amber-300">{tx("SMS needs a paid SMS provider (Twilio) on the server; until it is set up, SMS alerts are saved in the server log. Use WhatsApp for free alerts.")}</p>
               )}
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" loading={busy === "alerts"}>{tx("Save alerts")}</Button>

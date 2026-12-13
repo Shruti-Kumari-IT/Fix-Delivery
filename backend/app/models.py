@@ -86,6 +86,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     notify_sms: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     notify_whatsapp: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    callmebot_apikey: Mapped[str | None] = mapped_column(String(40), nullable=True)  # free WhatsApp alerts (CallMeBot)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -307,6 +308,21 @@ class VerificationReport(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     job: Mapped[RepairJob] = relationship(back_populates="reports")
+
+
+class BugScan(Base):
+    """Automatic bug scan of a project (static analysis + runtime checks in an Error Twin)."""
+
+    __tablename__ = "bug_scans"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="running")  # running | done | failed
+    findings: Mapped[list] = mapped_column(JSON, default=list)
+    summary: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SecurityScan(Base):

@@ -150,7 +150,7 @@ export function CouponsTab() {
 }
 
 interface Thread { user_id: number; email: string; name: string; unread: number; last: { body: string; sender: string; created_at: string } }
-interface Msg { id: number; sender: "customer" | "admin"; body: string; created_at: string }
+interface Msg { id: number; sender: "customer" | "admin" | "bot"; body: string; created_at: string }
 
 export function SupportTab() {
   const threads = useApi<Thread[]>("/api/admin/support/threads", { poll: 6000 });
@@ -178,7 +178,7 @@ export function SupportTab() {
             className={cn("w-full rounded-lg p-3 text-left text-sm transition", sel === t.user_id ? "nav-3d-active bg-electric-500/10" : "hover:bg-muted/50")}>
             <span className="flex items-center gap-2"><b className="flex-1 truncate">{t.name || t.email}</b>
               {t.unread > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-[11px] font-bold text-white">{t.unread}</span>}</span>
-            <span className="block truncate text-xs text-muted-foreground">{t.last.sender === "admin" ? "You: " : ""}{t.last.body}</span>
+            <span className="block truncate text-xs text-muted-foreground">{t.last.sender === "admin" ? "You: " : t.last.sender === "bot" ? "Assistant: " : ""}{t.last.body}</span>
             <span className="text-[10px] text-muted-foreground">{timeAgo(t.last.created_at)}</span>
           </button>
         ))}
@@ -189,6 +189,7 @@ export function SupportTab() {
           {msgs.data?.map((m) => (
             <div key={m.id} className={cn("max-w-[75%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2",
               m.sender === "admin" ? "ml-auto rounded-tr-sm bg-gradient-to-r from-electric-500 to-violet-600 text-white" : "rounded-tl-sm bg-muted")}>
+              {m.sender === "bot" && <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Assistant (automatic)</span>}
               {m.body}<span className={cn("mt-0.5 block text-[10px]", m.sender === "admin" ? "text-white/70" : "text-muted-foreground")}>{timeAgo(m.created_at)}</span>
             </div>
           ))}

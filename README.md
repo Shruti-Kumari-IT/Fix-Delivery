@@ -86,6 +86,14 @@ Notes: the free plan sleeps after 15 minutes without visitors (the first visit t
 demo projects; repairing uploaded customer code needs Docker, which the free plan does not provide. With `ENVIRONMENT=production` the app refuses to
 start with the demo admin password, so set your own.
 
+## Bug scan: find bugs without a bug report
+
+Project page → **Find bugs** (1–3 minutes):
+- **Code analysis**: pyflakes (undefined names, duplicate dict keys, always-true asserts, ...) and Fix Delivery's own bug patterns (shallow copy of nested templates, cache keys that do not identify the record, discarded string results, missing `await`, swallowed errors, mutable defaults, float equality).
+- **Security rules**: secrets, dangerous code, insecure config, vulnerable packages (Bandit / Semgrep when installed).
+- **Runtime checks in the Error Twin**: the project's own tests, an import check of every module, and calls to every FastAPI / Flask route with test inputs; a crash (5xx) is a bug.
+- Failing tests and crashes are **auto-fixable**: the scan generates the failing test the repair engine needs.
+
 ## Free built-in repair engine (no AI, ₹0 per fix)
 
 With no AI key (or `AI_PROVIDER=builtin`) every repair uses Fix Delivery's own engine:

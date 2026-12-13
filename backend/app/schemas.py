@@ -40,6 +40,7 @@ class ProfileIn(BaseModel):
     phone: str | None = Field(default=None, max_length=20)  # None = leave unchanged, "" = remove
     notify_sms: bool | None = None
     notify_whatsapp: bool | None = None
+    callmebot_apikey: str | None = Field(default=None, max_length=40)  # free WhatsApp alerts; "" = remove
 
 
 class PasswordChangeIn(BaseModel):

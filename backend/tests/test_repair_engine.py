@@ -173,3 +173,75 @@ def test_behaviour_change_metric():
     base = {"t1": {("a.py", 1), ("a.py", 2)}, "t2": {("a.py", 5)}}
     assert behaviour_change(base, base) == 0.0
     assert behaviour_change(base, {"t1": {("a.py", 1)}, "t2": {("a.py", 5)}}) == 0.25
+
+
+# ------------------------------------------------------------------------------------------- bug scan
+def _scan(client, h, folder, name):
+    p = client.post("/api/projects", headers=h, json={"name": name, "description": "", "language": "python",
+                                                     "framework": "fastapi"}).json()
+    client.post(f"/api/projects/{p['id']}/upload", headers=h,
+                files={"file": (f"{folder}.zip", _zip(FIXTURES / folder), "application/zip")})
+    r = client.post(f"/api/security/projects/{p['id']}/bugscan", headers=h)
+    assert r.status_code == 202, r.text
+    import time as _t
+    for _ in range(300):
+        s = client.get(f"/api/security/projects/{p['id']}/bugscan/latest", headers=h).json()
+        if s["status"] != "running":
+            return p, s
+        _t.sleep(1)
+    raise AssertionError("bug scan did not finish")
+
+
+def test_bug_scan_finds_hidden_bugs_without_a_bug_report(client, user):
+    _, s = _scan(client, user, "citycare", "CityCare scan")
+    assert s["status"] == "done", s["error"]
+    rules = {(f["rule"], f["file"]) for f in s["findings"]}
+    assert ("FD-SHALLOW-COPY", "app/core/records.py") in rules
+    _, s = _scan(client, user, "medireport", "MediReport scan")
+    assert ("FD-CACHE-KEY", "app/reports.py") in {(f["rule"], f["file"]) for f in s["findings"]}
+    assert s["summary"]["runtime"]["tests"]["passed"] == 5
+
+
+def test_bug_scan_finds_api_crash_and_engine_fixes_it(client, user):
+    p, s = _scan(client, user, "inventory", "Inventory scan")
+    crashes = [f for f in s["findings"] if f["rule"] == "API-CRASH"]
+    assert crashes and crashes[0]["fixable"], s["findings"]
+    f = crashes[0]
+    assert "ZeroDivisionError" in f["message"] and f["file"] == "app/main.py"
+    r = client.post("/api/issues", headers=user, data={"project_id": p["id"], "title": f["issue"]["title"],
+                                                      "category": "api", "repro_test": f["issue"]["repro_test"],
+                                                      "error_log": f["issue"]["error_log"]})
+    job = wait_for_job(client, user, r.json()["job"]["id"], timeout=600)
+    assert job["status"] == "WAITING_FOR_APPROVAL", job.get("investigation_notes")
+    patch = "".join(c["diff"] for c in job["code_changes"])
+    assert "if item[\"qty\"] else 0" in patch
+
+
+def test_support_chat_answers_instantly(client, user):
+    r = client.post("/api/support/messages", headers=user, json={"body": "Can you find bug in my project"})
+    assert r.status_code == 201
+    msgs = client.get("/api/support/messages", headers=user).json()["messages"]
+    assert msgs[-1]["sender"] == "bot" and "Find bugs" in msgs[-1]["body"]
+    client.post("/api/support/messages", headers=user, json={"body": "what is the status of my repair"})
+    assert "latest activity" in client.get("/api/support/messages", headers=user).json()["messages"][-1]["body"].lower() \
+        or "no repair jobs" in client.get("/api/support/messages", headers=user).json()["messages"][-1]["body"].lower()
+
+
+def test_free_whatsapp_alert_uses_callmebot(client, user, monkeypatch):
+    import httpx
+
+    from app.services import messaging
+
+    calls = []
+
+    class R:
+        status_code, text = 200, "Message queued. You will receive it in a few seconds."
+
+    monkeypatch.setattr(httpx, "get", lambda url, params=None, timeout=None: calls.append((url, params)) or R())
+    r = client.patch("/api/auth/me", headers=user, json={"phone": "9876543210", "notify_whatsapp": True,
+                                                         "callmebot_apikey": "1234567"})
+    assert r.status_code == 200 and r.json()["whatsapp_free_ready"] is True
+    out = client.post("/api/auth/test-message", headers=user).json()
+    assert out["whatsapp"] == "sent"
+    assert calls[0][1]["phone"] == "+919876543210" and calls[0][1]["apikey"] == "1234567"
+    assert messaging.configured()["whatsapp_free"]

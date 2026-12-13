@@ -146,6 +146,11 @@ def purge_project_data(db: Session, p: Project, reason: str = "manual", actor: U
     for sc in db.query(SecurityScan).filter(SecurityScan.project_id == p.id).all():
         sc.findings, sc.recommended_upgrades = [], []
         counts["security_scans_redacted"] += 1
+    from ..models import BugScan
+
+    for bs in db.query(BugScan).filter(BugScan.project_id == p.id).all():
+        bs.findings, bs.summary = [], {"redacted": True}
+        counts["security_scans_redacted"] += 1
     key_destroyed = destroy_key(p)
     p.storage_path = None
     p.data_deleted_at = now

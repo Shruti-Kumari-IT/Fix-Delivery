@@ -295,6 +295,11 @@ def _assess_confidence(twin: Twin, res: SearchResult, repro_targets, reg_targets
     probes = [p for p in candidates_for_file(c.file, c.new_source, {n: 1.0 for n in fn_lines})
               if p.pattern in PROBE_PATTERNS and not same_program(p.new_source, twin.workspace / c.file)
               and not (p.pattern == "off_by_one" and p.line != c.line)]
+    if c.pattern in INSERTION_PATTERNS:
+        # changes to the guard/initialiser the fix itself added test the engine's own wording, not the tests
+        original = (twin.workspace / c.file).read_text(encoding="utf-8")
+        added = _new_char_ranges(original, c.new_source)
+        probes = [p for p in probes if not _within(_changed_range(c.new_source, p.new_source), added)]
     probes.sort(key=lambda p: (p.line != c.line, p.info.cost, p.extra_cost, p.line))
     probes = probes[:MAX_PROBES]
     survivors = []
@@ -316,6 +321,30 @@ def _assess_confidence(twin: Twin, res: SearchResult, repro_targets, reg_targets
         res.site_probes = {"tested": 0, "also_pass": []}
     res.confidence = "low" if reasons else "high"
     res.confidence_reasons = reasons
+
+
+INSERTION_PATTERNS = {"zero_division", "mutable_default", "shallow_copy", "missing_statement", "none_check"}
+
+
+def _new_char_ranges(before: str, after: str) -> list[tuple[int, int]]:
+    sm = difflib.SequenceMatcher(a=before, b=after, autojunk=False)
+    return [(j1, j2) for tag, _, _, j1, j2 in sm.get_opcodes() if tag in ("insert", "replace")]
+
+
+def _changed_range(base: str, other: str) -> tuple[int, int]:
+    i = 0
+    n = min(len(base), len(other))
+    while i < n and base[i] == other[i]:
+        i += 1
+    j = 0
+    while j < n - i and base[len(base) - 1 - j] == other[len(other) - 1 - j]:
+        j += 1
+    return i, len(base) - j
+
+
+def _within(r: tuple[int, int], ranges: list[tuple[int, int]]) -> bool:
+    a, b = r
+    return any(lo <= a and b <= hi for lo, hi in ranges)
 
 
 def same_program(text: str, path: Path) -> bool:

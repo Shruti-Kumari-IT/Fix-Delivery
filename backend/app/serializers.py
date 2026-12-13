@@ -14,7 +14,8 @@ def iso(dt):
 def user_out(u: User) -> dict:
     return {"id": u.id, "email": u.email, "full_name": u.full_name, "company": u.company, "role": u.role,
             "is_active": u.is_active, "email_verified": u.email_verified, "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at),
-            "phone": u.phone, "notify_sms": bool(u.notify_sms), "notify_whatsapp": bool(u.notify_whatsapp)}
+            "phone": u.phone, "notify_sms": bool(u.notify_sms), "notify_whatsapp": bool(u.notify_whatsapp),
+            "whatsapp_free_ready": bool(getattr(u, "callmebot_apikey", None))}
 
 
 def project_out(p: Project, extra: dict | None = None) -> dict:

@@ -76,7 +76,7 @@ def test_support_chat_roundtrip(client):
     assert client.post(f"/api/admin/support/threads/{me['id']}", headers=ah, json={"body": "4 hours after reproduction."}).status_code == 201
     assert client.get("/api/support/unread", headers=h).json()["unread"] == 1
     msgs = client.get("/api/support/messages", headers=h).json()["messages"]
-    assert [m["sender"] for m in msgs] == ["customer", "admin"]
+    assert [m["sender"] for m in msgs] == ["customer", "bot", "admin"]
     assert client.get("/api/support/unread", headers=h).json()["unread"] == 0
     assert client.get("/api/admin/support/threads", headers=h).status_code == 403
     assert client.post("/api/support/messages", headers=h, json={"body": ""}).status_code == 422
@@ -144,7 +144,7 @@ def test_phone_alerts(client, monkeypatch):
     assert client.post("/api/auth/test-message", headers=h).json() == {"sms": "sent", "whatsapp": "sent"}
     assert sent[0][1]["To"] == "+919876543210" and sent[1][1]["To"] == "whatsapp:+919876543210"
     assert sent[1][1]["From"] == "whatsapp:+14155238886" and "/Accounts/AC123/" in sent[0][0]
-    assert client.get("/api/system/info").json()["messaging"] == {"sms": True, "whatsapp": True}
+    assert client.get("/api/system/info").json()["messaging"] == {"sms": True, "whatsapp": True, "whatsapp_free": True}
 
 
 def test_brevo_https_email(monkeypatch):

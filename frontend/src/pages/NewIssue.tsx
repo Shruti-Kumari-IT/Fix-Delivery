@@ -10,6 +10,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import type { Project, Scenario } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { PREFILL_KEY } from "@/components/BugScan";
 
 const CATEGORIES = [
   ["runtime", "Runtime error"], ["api", "API error"], ["database", "Database error"], ["crash", "Application crash"],
@@ -38,6 +39,19 @@ export default function NewIssue() {
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (params.get("prefill") !== "1") return;
+    try {
+      const raw = sessionStorage.getItem(PREFILL_KEY);
+      if (!raw) return;
+      const pre = JSON.parse(raw);
+      sessionStorage.removeItem(PREFILL_KEY);
+      setForm((f) => ({ ...f, title: (pre.title ?? "").slice(0, 200), description: pre.description ?? "", error_log: pre.error_log ?? "",
+        repro_test: pre.repro_test ?? "", category: pre.category ?? f.category, severity: pre.severity ?? f.severity }));
+      if (pre.repro_test) setShowTest(true);
+    } catch { /* ignore a broken prefill */ }
+  }, [params]);
 
   useEffect(() => {
     if (!projectId && projects?.length) {

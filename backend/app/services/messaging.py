@@ -1,4 +1,8 @@
-"""SMS and WhatsApp alerts through Twilio's REST API.
+"""SMS and WhatsApp alerts.
+
+* WhatsApp, free: CallMeBot (callmebot.com). Each user activates it once from their own WhatsApp and saves
+  the API key they receive in Settings. Free for personal use.
+* SMS and WhatsApp, paid: Twilio's REST API (server-wide credentials in .env).
 
 Customers opt in on the Settings page (phone number + SMS and/or WhatsApp). Alerts go out when a fix is
 ready for approval, needs human review, failed, or when a security patch is ready.
@@ -43,7 +47,21 @@ def normalize_phone(raw: str) -> str:
 
 def configured() -> dict:
     ok = bool(settings.twilio_account_sid and settings.twilio_auth_token)
-    return {"sms": ok and bool(settings.twilio_sms_from), "whatsapp": ok and bool(settings.twilio_whatsapp_from)}
+    return {"sms": ok and bool(settings.twilio_sms_from), "whatsapp": ok and bool(settings.twilio_whatsapp_from),
+            "whatsapp_free": True}
+
+
+def _send_callmebot(to: str, body: str, apikey: str) -> str:
+    try:
+        r = httpx.get("https://api.callmebot.com/whatsapp.php",
+                      params={"phone": to, "text": body[:1000], "apikey": apikey}, timeout=25)
+    except httpx.HTTPError as e:
+        raise RuntimeError(f"Could not reach CallMeBot: {e}") from e
+    text = re.sub(r"<[^>]+>", " ", r.text)
+    if r.status_code >= 400 or re.search(r"apikey is invalid|not valid|error", text, re.I):
+        raise RuntimeError("CallMeBot did not accept the message: " + " ".join(text.split())[:200])
+    log.info("whatsapp (CallMeBot) sent to %s", to)
+    return "sent"
 
 
 def _save(channel: str, to: str, body: str) -> str:
@@ -54,8 +72,10 @@ def _save(channel: str, to: str, body: str) -> str:
     return "saved"
 
 
-def send(channel: str, to: str, body: str) -> str:
+def send(channel: str, to: str, body: str, callmebot_apikey: str | None = None) -> str:
     """Send one message now. Returns "sent", "saved" (not configured) or raises RuntimeError."""
+    if channel == "whatsapp" and callmebot_apikey and not configured()["whatsapp"]:
+        return _send_callmebot(to, body, callmebot_apikey)
     if not configured()[channel]:
         return _save(channel, to, body)
     sender = settings.twilio_sms_from if channel == "sms" else "whatsapp:" + settings.twilio_whatsapp_from.removeprefix("whatsapp:")
@@ -84,11 +104,12 @@ def alert_user(user, text: str) -> None:
     if not channels:
         return
     phone = user.phone
+    key = getattr(user, "callmebot_apikey", None)
 
     def run() -> None:
         for c in channels:
             try:
-                send(c, phone, text)
+                send(c, phone, text, key)
             except Exception as e:  # never break the repair pipeline because of an SMS
                 log.error("%s alert to %s failed: %s", c, phone, e)
 

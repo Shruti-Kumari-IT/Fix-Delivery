@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AnimatedNumber, CodeBlock, PageHeader } from "@/components/common";
 import { DataRetentionCard, type RetentionInfo } from "@/components/DataRetention";
+import { BugScanCard } from "@/components/BugScan";
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog, EmptyState, ErrorState, Progress,
   Select, SeverityBadge, Skeleton, StatusBadge, Switch } from "@/components/ui";
 import { api, errorMessage } from "@/lib/api";
@@ -80,6 +81,8 @@ export default function ProjectDetail() {
           <Button variant="outline" onClick={patch} loading={patching} disabled={!p.has_source}><Package className="h-4 w-4" />{tx("Run patch check")}</Button>
           <Link to={`/app/issues/new?project=${p.id}`}><Button disabled={!p.has_source}><Plus className="h-4 w-4" />{tx("Report issue")}</Button></Link>
         </>} />
+
+      <div className="mb-4"><BugScanCard projectId={p.id} hasSource={!!p.has_source} /></div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>

@@ -150,6 +150,13 @@ def send_message(body: ChatIn, user: User = Depends(get_current_user), db: Sessi
     m = SupportMessage(thread_user_id=user.id, sender="customer", body=body.body.strip(), read_by_customer=True)
     db.add(m)
     db.commit()
+    from ..services.support_bot import reply_for
+
+    answer, needs_human = reply_for(db, user, m.body)
+    db.add(SupportMessage(thread_user_id=user.id, sender="bot", body=answer, read_by_customer=True, read_by_admin=True))
+    db.commit()
+    if not needs_human:
+        return msg_out(m)
     last_at = last.created_at.replace(tzinfo=timezone.utc) if last and last.created_at.tzinfo is None else (last.created_at if last else None)
     if not last_at or datetime.now(timezone.utc) - last_at > timedelta(minutes=15):
         mailer.send(settings.support_email, f"[Fix Delivery] New support chat from {user.full_name or user.email}",
