@@ -31,6 +31,13 @@ def _base() -> str:
 BASE = _base()
 FIX = ROOT / "backend" / "tests" / "fixtures"
 sys.path.insert(0, str(ROOT / "backend"))
+import os  # noqa: E402
+
+os.chdir(ROOT / "backend")
+# the app's real settings (.env, real database) must load BEFORE the test module, whose conftest points to a temp DB
+from app.database import SessionLocal  # noqa: E402
+from app.models import User  # noqa: E402
+from app.security import hash_password  # noqa: E402
 from tests.test_repair_engine import CITY_TEST, MEDI_TEST  # noqa: E402
 
 CASES = [("MediReport (engine check)", "medireport", "Patients download the wrong lab report", MEDI_TEST),
@@ -57,11 +64,6 @@ def main() -> int:
     else:
         email, pw = "qa-engine@example.com", "Qa-" + secrets.token_urlsafe(12) + "9"
         pw_file.write_text(f"{email} {pw}")
-    os_env = __import__("os")
-    os_env.chdir(ROOT / "backend")
-    from app.database import SessionLocal
-    from app.models import User
-    from app.security import hash_password
     db = SessionLocal()
     u = db.query(User).filter(User.email == email).first()
     if not u:
